@@ -130,16 +130,45 @@ vaultwarden = [
     )
 ]
 
-# Personal URL Shortener Admin Manager (LXC 225 on vmbr1 - Activate once LXC 225 is provisioned)
+# Personal URL Shortener Admin Manager (LXC 225 on vmbr1)
 short_manager = [
-    # (
-    #     "10.10.10.35",
-    #     {
-    #         "ssh_user": "root",
-    #         "ssh_key": "~/.ssh/id_rsa_gemini_codeberg",
-    #         "hostname": "short.internal.lab",
-    #         "role": "url_shortener_manager",
-    #         "os_family": "debian",
-    #     },
-    # )
+    (
+        "10.10.10.35",
+        {
+            "ssh_user": "root",
+            "ssh_key": "~/.ssh/id_rsa_gemini_codeberg",
+            "hostname": "short.internal.lab",
+            "role": "url_shortener_manager",
+            "os_family": "debian",
+        },
+    )
 ]
+
+# n8n Automation Engine (LXC 240 on vmbr1)
+n8n = [
+    (
+        "10.10.10.25",
+        {
+            "ssh_user": "root",
+            "ssh_key": "~/.ssh/id_rsa_gemini_codeberg",
+            "hostname": "n8n.lab",
+            "role": "automation",
+            "os_family": "debian",
+        },
+    )
+]
+
+# Mermaid Diagram Server (LXC 245 on vmbr1)
+mermaid = [
+    (
+        "10.10.10.26",
+        {
+            "ssh_user": "root",
+            "ssh_key": "~/.ssh/id_rsa_gemini_codeberg",
+            "hostname": "mermaid.lab",
+            "role": "diagram_server",
+            "os_family": "debian",
+        },
+    )
+]
+

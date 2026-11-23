@@ -372,7 +372,7 @@ flowchart LR
      ```
      If a slug is deleted from Cloudflare KV, `backup.py` retains it in SQLite with `is_active = 0`, ensuring an audit log of past links is never lost.
 
-2. **Systemd Automation:**
+2. **Systemd Automation & Boot Race Resilience:**
    - **Service:** `/etc/systemd/system/short-links-backup.service` (runs `/usr/bin/python3 /opt/short-manager/backup.py`).
    - **Timer:** `/etc/systemd/system/short-links-backup.timer` scheduled twice daily:
      ```ini
@@ -381,6 +381,7 @@ flowchart LR
      Persistent=true
      ```
      `Persistent=true` guarantees that any backup missed while the homelab server is powered down during nightly schedules (00:00–07:00 AM) runs immediately when the server boots.
+   - **Boot-Time DNS Race Resilience:** Because `Persistent=true` triggers the service immediately upon container start—often before the upstream OpenWrt VM (VM 100) and DNS resolution have fully settled—`backup.py` includes an automated 6-stage retry loop with exponential backoff (`3s, 6s, 12s, 24s, 48s, 60s`). This completely prevents transient `Temporary failure in name resolution` systemd service failures on morning cold starts.
 
 3. **Web Dashboard Integration (`short-admin.snowfox.live`):**
    - **Live Backup Bar:** Displays the latest backup timestamp, total active links, and snapshot count.

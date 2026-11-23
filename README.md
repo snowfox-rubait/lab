@@ -311,3 +311,18 @@ flowchart TD
 - **Documentation:** [Mermaid Diagram Server Architecture](projects/14-mermaid-diagram-server/README.md)
 - **Current Live Status:** 🟢 Live & Production Verified (Proxmox LXC 245 at `10.10.10.26` on `vmbr1`)
 - **Covers:** Dedicated SvelteKit SPA served via native Nginx (:80), Split-Horizon Wildcard TLS via `nginx-safe` (`https://mermaid.snowfox.live`), declarative Terraform lifecycle (`lxc-mermaid.tf`), and zero nested Docker memory overhead (< 15 MiB RAM).
+
+### 15. MIU Routine Monitor & Edge Assistant
+- **Directory:** `projects/15-miuroutine-automation/`
+- **Documentation:** [MIU Routine Monitor & Edge Assistant Architecture](projects/15-miuroutine-automation/README.md)
+- **Source Repository:** [snowfox-rubait/MIUroutine](https://github.com/snowfox-rubait/MIUroutine) *(GitHub Remote)*
+- **Current Live Status:** 🟢 Live & Production Verified (Cloudflare Edge Worker + GitHub Actions Runner)
+- **Covers:** Automated university timetable extraction, merged-cell schedule parsing, content-based SHA-256 timetable diffing, sub-50ms ephemeral interactive modal lookups via Telegram Webhook at `https://routine.snowfox.live/webhook`, and daily 24h health logging.
+
+### 16. Telegram Media & Content Downloader Bot
+- **Directory:** `projects/16-telegram-downloader-bot/`
+- **Documentation:** [Telegram Media & Content Downloader Bot Architecture](projects/16-telegram-downloader-bot/README.md)
+- **Associated Bot:** `@downloader96bot` (ID: `8894570093`)
+- **Status:** 🟡 Under Active Development / Architecture Blueprint
+- **Covers:** Remote media and content download job dispatcher via outbound Telegram long-polling (`getUpdates`), storage tier isolation (`/mnt/storage/downloads`), strict numeric ID allowlisting, and zero-inbound-port quarantine architecture.
+

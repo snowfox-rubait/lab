@@ -20,7 +20,7 @@
 - **Private Mesh Networking:**
   - **Headscale:** Self-hosted, open-source implementation of the Tailscale control server (eliminating reliance on third-party Tailscale coordination servers).
 - **DNS Filtering & Ad-Blocking:**
-  - **Pi-hole / AdGuard Home:** Network-wide telemetry and ad sinkhole integrated into OpenWrt DHCP.
+  - **Pi-hole / AdGuard Home:** Network-wide telemetry and ad sinkhole integrated into OpenWrt DHCP. *(🟢 Graduated to live in production under [Project 07](../projects/07-pihole-dns-sinkhole/README.md) as LXC 205).*
 - **IPv6 & Dynamic DNS (CGNAT Bypass):**
   - Leveraging public routable **IPv6 prefixes** and DDNS to bypass ISP IPv4 CGNAT where port forwarding is blocked.
 - **Deep Packet Inspection & Intrusion Prevention (DPI/IPS):**
@@ -32,11 +32,11 @@
 
 ## 🛠️ Productivity, Knowledge & DevOps
 - **Workflow Automation & Orchestration:**
-  - **n8n:** Self-hosted workflow automation engine (connecting webhooks, Telegram bots, Vaultwarden invite APIs, and smart home triggers).
+  - **n8n:** Self-hosted workflow automation engine (connecting webhooks, Telegram bots, Vaultwarden invite APIs, and smart home triggers). *(🟢 Graduated to live in production under [Project 08](../projects/08-n8n-workflow-automation/README.md) as LXC 240).*
 - **Source Control & Git:**
   - **Gitea / Forgejo:** Lightweight self-hosted GitHub alternative for private repositories and automation webhooks.
 - **Visual Diagramming:**
-  - **Mermaid Live Editor / Server:** Self-hosted architecture flowchart and diagram renderer.
+  - **Mermaid Live Editor / Server:** Self-hosted architecture flowchart and diagram renderer. *(🟢 Graduated to live in production under [Project 14](../projects/14-mermaid-diagram-server/README.md) as LXC 245).*
 - **Offline Knowledge Archive:**
   - **Kiwix:** Self-hosted offline Wikipedia, StackOverflow, and medical wikis stored in compressed `.zim` format.
 - **Documentation & Notes:**
@@ -49,7 +49,7 @@
   - **IT-Tools:** Ultralight Swiss Army knife collection of handy online developer & sysadmin utilities (token generators, converters, encoders, regex testers, cheatsheets).
   - **OmniTools:** Self-hosted developer multi-tool suite (formatters, parsers, converters, code generators).
 - **Personal URL Shortener (`short.snowfox.live`):**
-  - Personal branded short-link redirection service. Architecture finalized and scaffolded: Cloudflare Serverless Worker + KV edge for 24/7 friction-free redirection (Bangladesh-only geo-fence), paired with a private authenticated 2-page admin UI under Safe Internal (`vmbr1`, `10.10.10.35` / `short-admin.snowfox.live`). (See [Project 13](../projects/13-personal-url-shortener/README.md)).
+  - Personal branded short-link redirection service: Cloudflare Serverless Worker + KV edge for 24/7 friction-free redirection (Bangladesh-only geo-fence), paired with a private authenticated 2-page admin UI under Safe Internal (`vmbr1`, `10.10.10.35` / `short-admin.snowfox.live`). *(🟢 Graduated to live in production under [Project 13](../projects/13-personal-url-shortener/README.md) as LXC 225).*
 
 ---
 
@@ -94,7 +94,7 @@ The baseline infrastructure is live under [07-pihole-dns-sinkhole](../projects/0
 | :------------------------------------------------ | :-------------------------------- | :------------------------------------ | :------------------------------------------ |
 | **Pi-hole DNS Sinkhole**                          | Debian 12 LXC (LXC 205)           | Home LAN / OOB (`vmbr0`)              | 🟢 **Graduated to Live (`07-pihole`)**      |
 | **Multi-WAN Load Balancing (`mwan3`)**            | Archer C6 & OpenWrt VM            | Home LAN (`vmbr0` / VLAN 100)         | 🟡 **Staged (`11-multiwan`)**               |
-| **Central Database (PostgreSQL 17 / Redis 7)**    | Debian 13 LXC (LXC 210)           | Dedicated Database (`vmbr7`)          | 🟢 **Live (`12-central-database`)**         |
+| **Central Database (PostgreSQL 17.12 / Redis 8.0.2)**| Debian 13 LXC (LXC 210)           | Dedicated Database (`vmbr7`)          | 🟢 **Live (`12-central-database`)**         |
 | **Vaultwarden Production**                        | Docker in Debian 13 LXC (LXC 220) | Public Ingress (`vmbr2`)              | 🟢 **Live (`03-vaultwarden`)**              |
 | **Public Reverse Proxy (`nginx-public`)**         | Debian 13 LXC (LXC 202)           | Public Ingress (`vmbr2`)              | 🟢 **Live (`02-per-zone-nginx`)**           |
 | **Fail2ban Intrusion Defense**                    | Native Proxmox Host               | Proxmox Management (`:8006`, `:22`)   | 🟢 **Live (`knowledge/security-fail2ban`)** |
@@ -113,7 +113,7 @@ The baseline infrastructure is live under [07-pihole-dns-sinkhole](../projects/0
 | **BentoPDF**                                      | Static Web / Docker LXC           | Safe Internal (`vmbr1`)               | Low                                         |
 | **IT-Tools**                                      | Docker in Debian 13 LXC           | Safe Internal (`vmbr1`)               | Low                                         |
 | **OmniTools**                                     | Docker in Debian 13 LXC           | Safe Internal (`vmbr1`)               | Low                                         |
-| **Personal URL Shortener (`short.snowfox.live`)** | Cloudflare Worker + LXC 225       | Edge Worker + Safe Internal (`vmbr1`) | Low (`13-personal-url-shortener`)           |
+| **Personal URL Shortener (`short.snowfox.live`)** | Cloudflare Worker + LXC 225       | Edge Worker + Safe Internal (`vmbr1`) | 🟢 **Live (`13-personal-url-shortener`)**   |
 | **Headscale**                                     | *Undecided / Separated*           | *Deferred (Out of current scope)*     | Medium                                      |
 | **Home Assistant Core**                           | Dedicated Proxmox VM / LXC        | Home Assistant & IoT (`vmbr3`)        | Medium                                      |
 | **MQTT Broker (Mosquitto)**                       | Debian 13 LXC                     | Home Assistant & IoT (`vmbr3`)        | Low                                         |

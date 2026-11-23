@@ -31,7 +31,7 @@ The term commonly heard as *"bloating"* is actually one of two hypervisor techno
 ### B. Kernel Samepage Merging (KSM - RAM Deduplication)
 - **What it is:** A Linux kernel daemon (`ksmd`) that scans physical RAM for identical memory pages across different containers/VMs (e.g. identical Debian 13 shared libraries, bash binaries, libc) and merges them into a single read-only physical page with Copy-On-Write (COW).
 - **How it helps:** When running multiple Debian 13 containers, KSM can save **20% to 35% of total RAM**, effectively turning 8GB of physical RAM into the equivalent of 10-11GB.
-- **Status:** Currently idle (`0`). Can be enabled via `/etc/ksmtuned.conf` once multiple LXCs are deployed.
+- **Status:** 🟢 **Active & Verified.** Configured and enabled via `/etc/ksmtuned.conf` (`KSM_THRES_COEF=20`, `KSM_SLEEP_MSEC=100`), continuously merging duplicate Debian 13 memory pages across containers.
 
 ### C. CPU Overcommit (Fair-Share Scheduling)
 - KVM VMs and LXC containers share physical CPU threads via the Linux Completely Fair Scheduler (CFS).

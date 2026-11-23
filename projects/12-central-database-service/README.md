@@ -29,8 +29,8 @@
      +----------------------------------+
      |         vmbr7 (10.70.70.0/24)    |
      |  LXC 210: db-central (10.70.70.10)|
-     |  - PostgreSQL 17.11 Multi-Tenant |
-     |  - Redis 7 Session Store         |
+     |  - PostgreSQL 17.12 Multi-Tenant |
+     |  - Redis 8.0.2 Session Store     |
      |  - Zero Outbound Internet Access |
      +----------------------------------+
 ```

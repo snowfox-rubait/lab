@@ -17,12 +17,14 @@
 | **WAN Controller**        | Fail-Safe WAN Mode Dashboard        | Debian 12 LXC (Proxmox LXC 200)     | Web UI: `http://192.168.1.130` (`projects/01-dual-openwrt-routing`) |
 | **Safe Reverse Proxy**    | Internal Split-Horizon Wildcard TLS | Debian 13 LXC (Proxmox LXC 201)     | Reverse Proxy (`10.10.10.10`) (`projects/02-per-zone-nginx-proxies`) |
 | **Public Ingress Proxy**  | Cloudflare Tunnel & Public Ingress  | Debian 13 LXC (Proxmox LXC 202)     | Reverse Proxy (`10.20.20.10`) (`projects/02-per-zone-nginx-proxies`) |
-| **Central Database**      | Multi-Tenant Postgres 17 & Redis 7  | Debian 13 LXC (Proxmox LXC 210)     | Database Tier (`10.70.70.10:5432`) (`projects/12-central-database-service`) |
+| **Central Database**      | Multi-Tenant Postgres 17 & Redis 8  | Debian 13 LXC (Proxmox LXC 210)     | Database Tier (`10.70.70.10:5432`) (`projects/12-central-database-service`) |
 | **Vaultwarden Vault**     | Self-Hosted Password Vault          | Debian 13 LXC (Proxmox LXC 220)     | HTTPS: `https://vault.snowfox.live` (`projects/03-vaultwarden-service`) |
 | **Short Link Manager**    | Private Short-Link Admin UI         | Debian 13 LXC (Proxmox LXC 225)     | Web UI: `http://10.10.10.35:8080` (`projects/13-personal-url-shortener`) |
 | **n8n Automation Engine** | Low-Code Event & Incident Engine   | Debian 13 LXC (Proxmox LXC 240)     | Web UI: `https://n8n.snowfox.live` (`projects/08-n8n-workflow-automation`) |
 | **Mermaid Diagram Server**| Diagram Editor & Renderer           | Debian 13 LXC (Proxmox LXC 245)     | Web UI: `https://mermaid.snowfox.live` (`projects/14-mermaid-diagram-server`) |
 | **Telegram Bot Hub**      | Central Alerting & Dispatcher       | Node/Python daemon (Planned)        | Bot API (`projects/09-telegram-bot-hub`) |
+| **MIU Routine Assistant**  | Class Routine Edge Assistant        | Cloudflare Worker + GitHub Actions  | `https://routine.snowfox.live` (`projects/15-miuroutine-automation`) |
+| **Telegram Downloader Bot**| Remote Media & File Downloader      | Python/daemon on `vmbr6`/host       | Bot API (`projects/16-telegram-downloader-bot`) |
 
 ---
 
@@ -56,6 +58,11 @@
   - Supabase (PostgreSQL / Auth / Storage)
   - Neon (Serverless Postgres)
   - *Strategy:* Cloud DBs for high-availability 24/7 services, paired with local cold-backup sync containers on Proxmox.
+- **Telegram Bots Roster:**
+  - `@archnotificationbot` (ID: `8961407885`) - Arch workstation event and maintenance alerting ([Project 10](projects/10-workstation-av-edr-stack/README.md))
+  - `@miuroutinebot` (ID: `9131553264`) - MIU automated timetable assistant and edge webhook ([Project 15](projects/15-miuroutine-automation/README.md))
+  - `@sms_forwarder_69_bot` (ID: `8947700347`) - Android MacroDroid regex-filtered SMS forwarder ([inventory](inventory.md#%EF%B8%8F-compute--host-nodes))
+  - `@downloader96bot` (ID: `8894570093`) - Remote media and file download dispatcher ([Project 16](projects/16-telegram-downloader-bot/README.md))
 
 ---
 
@@ -80,7 +87,7 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Unsafe (Online / Lab)**   | `vmbr4` *(Planned)*| `10.40.40.1`  | *Arr stack, qBittorrent (storage via host mount)              |
 | **DMZ (Direct Ingress)**    | `vmbr5` *(Planned)*| `10.50.50.1`  | Asterisk/FreePBX VoIP, Self-Hosted Mail (Fail2ban, raw ports) |
 | **Management Bots**         | `vmbr6` *(Planned)*| `10.60.60.1`  | Isolated Telegram & automation bots with audited pinholes     |
-| **Database (Data Tier)**    | `vmbr7` / `eth5`   | `10.70.70.1`  | Central Multi-Tenant DB (`10.70.70.10`: PostgreSQL 17, Redis 7), DBBackup sync |
+| **Database (Data Tier)**    | `vmbr7` / `eth5`   | `10.70.70.1`  | Central Multi-Tenant DB (`10.70.70.10`: PostgreSQL 17.12, Redis 8.0.2), DBBackup sync |
 
 ---
 
@@ -98,7 +105,7 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Virtual Core Router** | `192.168.1.129`| `vm-router.lab` | Multi-Bridge Core | OpenWrt VM (VM 100) Core Router |
 | **Public Reverse Proxy** | `10.20.20.10` | `ingress.lab` | `vmbr2` (Public Ingress) | Nginx Public Ingress (`nginx-public`) |
 | **Vaultwarden Vault** | `10.20.20.11` | `vaultwarden.lab`| `vmbr2` (Public Ingress) | Encrypted Bitwarden Vault (:8443) |
-| **Central Database** | `10.70.70.10` | `db.lab` | `vmbr7` (Database Tier) | Multi-tenant PostgreSQL 17 & Redis 7 |
+| **Central Database** | `10.70.70.10` | `db.lab` | `vmbr7` (Database Tier) | Multi-tenant PostgreSQL 17.12 & Redis 8.0.2 |
 | **Database Backup Sync** | `10.70.70.11` | `dbbackup.lab` | `vmbr7` (Database Tier) | Automated Cold-Backup Sync Engine |
 | **Internal Safe Proxy** | `10.10.10.10` | `internal.lab` | `vmbr1` (Safe Internal) | Nginx Safe Proxy (`nginx-safe`) |
 | **Gitea Source Control** | `10.10.10.15` | `gitea.lab` | `vmbr1` (Safe Internal) | Self-Hosted Git Repository Server |
@@ -141,12 +148,12 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Proxmox Hypervisor** | ThinkPad Laptop | `192.168.1.2` (`vmbr0`) / `100.127.129.106` (Tailscale) | 🟢 **Live** | PVE 9.2.2, kernel 7.0, Tailscale Subnet Router (`pve-thinkpad` routes `10.10.10.0/24`, `10.30.30.0/24`, `192.168.1.0/24`), `power-manager.sh` (`projects/00-proxmox-host/scripts/power-manager.sh`), `wake-proxmox` (`projects/00-proxmox-host/scripts/wake-proxmox`), `wol.service` |
 | **Virtual Router (VM 100)** | OpenWrt 25.12.6 VM | `192.168.1.129` (`vmbr0`) | 🟢 **Live** | Standby `wan_vlan` (VLAN 100), gateway for `safe_internal`, `public_ingress`, and `ha_iot` zones |
 | **WAN Controller (LXC 200)**| Debian 12 LXC | `192.168.1.130` (`vmbr0`) | 🟢 **Live** | Nginx + Python API (`projects/01-dual-openwrt-routing/wan-controller/app.py`), Web dashboard on port 80 |
-| **Pi-hole DNS Sinkhole (LXC 205)**| Debian 12 LXC | `192.168.1.135` (`vmbr0`) | 🟢 **Live** | Pi-hole v6.5, StevenBlack adult & ad blocklists (148k domains), strict fallback upstream (`projects/07-pihole-dns-sinkhole`) |
+| **Pi-hole DNS Sinkhole (LXC 205)**| Debian 12 LXC | `192.168.1.135` (`vmbr0`) | 🟢 **Live** | Pi-hole v6.5, StevenBlack adult & ad blocklists (152k domains), strict fallback upstream (`projects/07-pihole-dns-sinkhole`) |
 | **Local Mini PC Services** | Docker on HP EliteDesk | `192.168.1.197` (LAN) | 🟢 **Live** | SearXNG, Ollama LLM, n8n (Local Docker Vaultwarden stopped; migrated to Proxmox) |
 | **IoT Wi-Fi (VLAN 30)** | Archer C6 `radio0` | `10.30.30.0/24` (`vmbr3`) | 🟡 **Ready** | Specification complete (`EXP-003`). Ready to deploy upon entering hardware MACs. |
 | **Public Reverse Proxy (`nginx-public` LXC 202)**| Debian 13 LXC | `10.20.20.10` (`vmbr2`) | 🟢 **Live** | Nginx reverse proxy + `cloudflared` tunnel daemon servicing `vault.snowfox.live` (`projects/02-per-zone-nginx-proxies`) |
 | **Vaultwarden Production Service (LXC 220)** | Debian 13 LXC (Docker) | `10.20.20.11` (`vmbr2`) | 🟢 **Live** | Production Vaultwarden (`:8443` HTTPS via Homelab CA), signups active (`SIGNUPS_ALLOWED=true`), storage quotas enforced (10MB/100MB/50MB), 135 organized ciphers with native SSH Keys, backed by central PostgreSQL (`projects/03-vaultwarden-service`) |
-| **Central Database Service (LXC 210)** | Debian 13 LXC | `10.70.70.10` (`vmbr7`) | 🟢 **Live** | Multi-tenant PostgreSQL 17.11 (`scram-sha-256`, SSL enforced) + Redis 7 (`projects/12-central-database-service`) |
+| **Central Database Service (LXC 210)** | Debian 13 LXC | `10.70.70.10` (`vmbr7`) | 🟢 **Live** | Multi-tenant PostgreSQL 17.12 (`scram-sha-256`, SSL enforced) + Redis 8.0.2 (`projects/12-central-database-service`) |
 | **Safe Internal Reverse Proxy (LXC 201)**| Debian 13 LXC | `10.10.10.10` (`vmbr1`) | 🟢 **Live** | Split-Horizon TLS (`*.snowfox.live`), Nginx reverse proxy for PVE, Router, WAN, Pi-hole, Gitea (`projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md`) |
 | **Gitea Git Server (LXC 260)** | Proxmox LXC | `10.10.10.15` (`vmbr1`) | ⚪ **Planned** | Self-hosted Git server backed by central PostgreSQL (`db-central`) |
 | **n8n Automation Engine (LXC 240)** | Debian 13 LXC | `10.10.10.25` (`vmbr1`) | 🟢 **Live** | Native Node.js 22 LTS, systemd `n8n.service`, PostgreSQL 17 backend (`n8n_db`), Split-Horizon TLS via `nginx-safe` (`projects/08-n8n-workflow-automation`), Terraform managed (`iac/terraform/proxmox/lxc-n8n.tf`) |
