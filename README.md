@@ -120,7 +120,7 @@ flowchart TD
 
                 N8N["🟢 LXC 240: n8n Automation Engine<br/>10.10.10.25:5678 (Native Node.js 22 LTS)<br/>https://n8n.snowfox.live<br/>(Terraform Managed)"]
                 Mermaid["🟢 LXC 245: Mermaid Diagram Server<br/>10.10.10.26:80 (Native Nginx SPA)<br/>https://mermaid.snowfox.live<br/>(Terraform Managed)"]
-                ShortManager["🟢 LXC 225: short-manager<br/>10.10.10.35:8080 (Python/Flask Web UI)<br/>https://short-admin.snowfox.live<br/>(Terraform Managed)"]
+                ShortManager["🟢 LXC 225: short-manager<br/>10.10.10.35:8080 (Python 3 Native HTTP Server)<br/>https://short-admin.snowfox.live<br/>(Terraform Managed)"]
                 Gitea["⚪ LXC 260: Gitea Git Server<br/>10.10.10.15:3000 (Planned)"]
                 Immich["⚪ Immich (Planned)"]
                 NAS["⚪ HDD NAS / FileBrowser (Planned)"]

@@ -39,7 +39,7 @@ To inspect the real SNI or HTTP payload inside an encrypted session:
 ## 3. Why Did DoH Bypass Pi-hole on Your Network?
 
 1. **Firewall MAC Allowlist Exemption:**
-   The OpenWrt router (`192.168.1.1`) has an `ipset` named `mac_allowlist` containing your PC (`94:b8:6d:59:b8:6b`), your phone (`e2:ff:e0:37:df:5e`), and specific admin devices. Existing DNS interception rules specify:
+   The OpenWrt router (`192.168.1.1`) has an `ipset` named `mac_allowlist` containing your PC (`$MAC_MAIN_PC`), your phone (`$MAC_PHONE`), and specific admin devices. Existing DNS interception rules specify:
    `ipset = '!mac_allowlist'`
    This means allowlisted devices are completely unrestricted and bypass local DNS capture.
 2. **Standard Port 443 Egress:**

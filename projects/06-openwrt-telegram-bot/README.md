@@ -34,24 +34,26 @@ The Telegram Bot must **NEVER** expose controls that could sever the router's in
 
 ## 🏗️ 2. Architectural Deployment Models
 
-### Option A: Off-Router Bot on Home Server / Proxmox (Recommended for Prototype)
-- Bot daemon runs on a lightweight container on Proxmox or via an **n8n Telegram workflow**.
-- Communicates with the router over the secure local LAN bridge via restricted `ubus` JSON-RPC or SSH.
-- Benefits: Rich Python/Node.js ecosystem, zero flash space consumed on the router, easy logging.
+### Option A: Off-Router Bot on Proxmox / n8n (Target for Production Release)
+- **Status:** 🟢 **Production Standard (Architecture Confirmed)**
+- Bot daemon runs on an isolated container on Proxmox (`vmbr6` / Management Bots Zone) or via **n8n workflow automation** ([Project 08](../08-n8n-workflow-automation/README.md)).
+- Communicates with the physical router over the secure local LAN bridge via restricted `ubus` JSON-RPC or key-based SSH wrapper.
+- **Benefits:** Conserves the limited 16MB SPI flash on the TP-Link Archer C6 v3 (which has only ~6.0MB free overlay), prevents out-of-memory lockups, provides automated incident logging, and enables rich interactive inline keyboards without router strain.
 
 ```
 [ Telegram Cloud ]
        │
-       ▼ (Long-polling / Webhook)
-[ Bot Backend (Proxmox Server / n8n) ]
+       ▼ (Outbound Long-polling / Webhook)
+[ Bot Backend (Proxmox Server / n8n Hub) ]
        │
-       ▼ (LAN / Trusted Bridge: ubus / SSH)
+       ▼ (LAN / Trusted Bridge: ubus JSON-RPC / SSH)
 [ Archer C6 OpenWrt Router ]
 ```
 
-### Option B: Router-Native Poller (Target for Release)
-- Pure shell / `ucode` daemon running directly on OpenWrt using `uclient-fetch` in a long-polling loop against `https://api.telegram.org/bot<token>/getUpdates`.
-- Zero open inbound ports required; outbound HTTPS only.
+### Option B: Router-Native Poller (Deprecated / Flash Constrained)
+- **Status:** ⚪ **Deprecated (Flash Preservation Constraint)**
+- Shell / `ucode` daemon running directly on OpenWrt using `uclient-fetch` in a long-polling loop against `https://api.telegram.org/bot<token>/getUpdates`.
+- *Note:* While technically functional in prototypes, running continuous bot polling directly on the physical router introduces memory/buffer pressure and risks flash exhaustion on the 16MB SPI chip. Production deployment is standardized on Option A.
 
 ---
 

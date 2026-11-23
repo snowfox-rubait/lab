@@ -113,7 +113,7 @@ Managed by `/usr/local/bin/power-manager.sh` and `/etc/cron.d/power-manager` (tr
 Linux network drivers frequently disable Wake-on-LAN by default (`Wake-on: d`).
 To enable waking the laptop over Ethernet:
 
-- **Interface:** `enp12s0` (Physical MAC: `b8:88:e3:e7:5e:1f`)
+- **Interface:** `enp12s0` (Physical MAC: `$MAC_PROXMOX_BUILTIN`)
 - **Mode:** Magic Packet (`g`)
 - **Systemd Service:** `/etc/systemd/system/wol.service` (Ensures `ethtool -s enp12s0 wol g` is set on every system boot).
 - **Trigger Command from Workstation PC:**
@@ -125,7 +125,7 @@ To enable waking the laptop over Ethernet:
   ```bash
   /usr/bin/wake-proxmox
   # or direct command:
-  /usr/bin/etherwake -D -i br-lan b8:88:e3:e7:5e:1f
+  /usr/bin/etherwake -D -i br-lan $MAC_PROXMOX_BUILTIN
   ```
 
 ---
@@ -141,7 +141,7 @@ To guarantee the laptop wakes up at 7:00 AM regardless of motherboard S5 power s
 - **Primary Wake Engine (Physical Router OpenWrt):**
   The Archer C6 router is always on (24/7). A cron job triggers at 7:00 AM sharp to send a Wake-on-LAN Magic Packet:
   ```cron
-  0 7 * * * /usr/bin/etherwake -i br-lan b8:88:e3:e7:5e:1f
+  0 7 * * * /usr/bin/etherwake -i br-lan $MAC_PROXMOX_BUILTIN
   ```
 - **Secondary Wake Engine (Host `rtcwake`):**
   Sets the hardware RTC alarm at midnight shutdown as an internal fallback.
@@ -155,7 +155,7 @@ wake-proxmox
 # Directly from the physical OpenWrt router:
 ssh router "/usr/bin/wake-proxmox"
 # Or raw etherwake:
-ssh router "/usr/bin/etherwake -D -i br-lan b8:88:e3:e7:5e:1f"
+ssh router "/usr/bin/etherwake -D -i br-lan $MAC_PROXMOX_BUILTIN"
 ```
 
 > [!IMPORTANT]
@@ -171,10 +171,14 @@ To eliminate startup race conditions (where applications crash because their gat
 | Order | Guest ID | Hostname | Type | Delay (`up`) | Role & Dependency Rationale |
 | :---: | :---: | :--- | :---: | :---: | :--- |
 | **1** | `100` | `openwrt` | VM | `15s` | **Core Virtual Router:** Must boot first to initialize `vmbr1`–`vmbr7` routing, NAT, and gateway `10.70.70.1`. |
-| **2** | `210` | `db-central` | LXC | `10s` | **Central Database Tier:** Starts PostgreSQL 17.11 & Redis 7 so database sockets are ready for tenants. |
+| **2** | `210` | `db-central` | LXC | `10s` | **Central Database Tier:** Starts PostgreSQL 17.12 & Redis 8.0.2 so database sockets are ready for tenants. |
 | **3** | `220` | `vaultwarden` | LXC | `5s` | **Core Application:** Connects to PostgreSQL over `vmbr7` pinhole. Starts before reverse proxy. |
-| **4** | `202` | `nginx-public` | LXC | `5s` | **Public Ingress:** Starts Nginx reverse proxy and `cloudflared` tunnel daemon. |
-| **5** | `205` | `pihole-oob` | LXC | `0s` | **DNS Sinkhole:** Starts out-of-band DNS filtering on `vmbr0`. |
+| **4** | `225` | `short-manager`| LXC | `0s` | **URL Shortener Admin:** Boots and begins backup lifecycle timers. |
+| **4** | `240` | `n8n` | LXC | `5s` | **Automation Engine:** Connects to PostgreSQL `n8n_db` on LXC 210. Starts before reverse proxy. |
+| **5** | `201` | `nginx-safe` | LXC | `5s` | **Safe Internal Ingress:** Starts Nginx split-horizon SSL reverse proxy for internal portals. |
+| **5** | `202` | `nginx-public` | LXC | `5s` | **Public Ingress:** Starts Nginx reverse proxy and `cloudflared` tunnel daemon. |
+| **5** | `245` | `mermaid` | LXC | `0s` | **Diagram Server:** Static/SvelteKit diagram editor behind `nginx-safe`. |
+| **6** | `205` | `pihole-oob` | LXC | `0s` | **DNS Sinkhole:** Starts out-of-band DNS filtering on `vmbr0`. |
 | **6** | `200` | `wan-controller`| LXC | `0s` | **Management Scripts:** Lightweight Python/Nginx failover API. |
 
 For deep post-mortem analysis of startup timing, masquerade edge cases, and historical fixes, refer to [troubleshooting-and-post-mortem.md](troubleshooting-and-post-mortem.md).

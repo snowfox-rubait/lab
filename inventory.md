@@ -49,6 +49,9 @@
   - **IaC Tooling:** Declarative Terraform in `iac/terraform/` (`proxmox`, `cloudflare`, `acme-wildcard`) and agentless `pyinfra` in `iac/`.
   - **Current Live DNS Records:** 
     - `vault.snowfox.live` (CNAME $\rightarrow$ `6f2301e3-8ebb-4ffc-b8bc-b7dedd3cfe06.cfargotunnel.com`, Proxied via Cloudflare Tunnel)
+    - `short.snowfox.live` (A $\rightarrow$ `192.0.2.1`, Proxied Cloudflare Worker Edge for URL shortener)
+    - `simplearch.snowfox.live` (Cloudflare Pages deployment)
+    - `routine.snowfox.live` (Cloudflare Worker Webhook for MIU routine automation)
     - All private homelab services (`pve`, `router`, `wan`, `pihole`, `short-admin`, `gitea`, etc.) return `NXDOMAIN` on public Cloudflare DNS per Split-Horizon architecture.
   - **Cloudflare Security Posture:**
     - Security Level: `Medium`

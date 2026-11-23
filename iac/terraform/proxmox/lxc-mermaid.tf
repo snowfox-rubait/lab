@@ -1,7 +1,7 @@
 # ==============================================================================
 # Declarative Proxmox LXC Definition: LXC 245 (mermaid)
 # Zone: vmbr1 (Safe Internal)
-# IP: 10.10.10.26 / FQDN: mermaid.internal.lab (mermaid.snowfox.live)
+# IP: 10.10.10.26 / FQDN: mermaid.lab (mermaid.snowfox.live)
 # ==============================================================================
 
 resource "proxmox_virtual_environment_container" "mermaid" {

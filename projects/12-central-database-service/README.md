@@ -48,7 +48,7 @@ Each connecting application is provisioned with an isolated role and database un
 
 | Application | Target Database | Dedicated Role | Allowed Source IP | Allowed Ports |
 | :--- | :--- | :--- | :--- | :--- |
-| **Vaultwarden** | `vaultwarden_db` | `vaultwarden_user` | `10.20.20.11/32` (routed via `10.70.70.0/24`) | `TCP: 5432` |
+| **Vaultwarden** | `vaultwarden_db` | `vaultwarden_user` | `10.70.70.0/24` (masqueraded from `10.20.20.11` via OpenWrt VM) | `TCP: 5432` |
 | **Gitea** | `gitea_db` | `gitea_user` | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432` |
 | **n8n Automation** | `n8n_db` | `n8n_user` | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432`, `TCP: 6379` |
 | **Immich** | `immich_db` | `immich_user` | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432`, `TCP: 6379` |

@@ -68,7 +68,7 @@ UCI System Config       Firewall / nftables      hostapd Status
 To prevent users from locking themselves out when modifying Wi-Fi or network parameters:
 1. Changes are queued into a **Pending Changes** bar (`N changes pending: Apply / Discard`).
 2. When the user clicks **Apply**, the router creates a configuration snapshot and starts a **60-second trial timer**.
-3. A banner appears: *"Keep these changes? Reverting in 45s..."*
+3. A banner appears: *"Keep these changes? Reverting in 60s..."*
 4. If the user clicks **Keep**, the snapshot is removed and changes become permanent.
 5. If connectivity is lost or the timer expires without confirmation, a background router script automatically rolls back to the snapshot and restarts network daemons.
    - **Crucial Rule:** The countdown timer runs **on the router itself**, never in client JavaScript.

@@ -27,10 +27,14 @@ To prevent services from failing on boot due to missing network routes or databa
 | Order | Target ID | Service Name | Type | Delay (`up`) | Purpose & Dependency |
 | :---: | :---: | :--- | :---: | :---: | :--- |
 | **1** | `100` | `openwrt` | VM | `15s` | **Core Router & Gateway:** Must be fully up first to route inter-bridge traffic (`vmbr2` $\leftrightarrow$ `vmbr7`) and provide DHCP/NAT. |
-| **2** | `210` | `db-central` | LXC | `10s` | **Database Tier:** Starts PostgreSQL 17 and Redis so databases are listening before application containers start. |
+| **2** | `210` | `db-central` | LXC | `10s` | **Database Tier:** Starts PostgreSQL 17.12 and Redis 8.0.2 so databases are listening before application containers start. |
 | **3** | `220` | `vaultwarden` | LXC | `5s` | **Core Application:** Connects to PostgreSQL over `vmbr7` pinhole. Starts before reverse proxy. |
-| **4** | `202` | `nginx-public` | LXC | `5s` | **Public Ingress:** Starts Nginx and `cloudflared` tunnel daemon to expose services externally. |
-| **5** | `205` | `pihole-oob` | LXC | `0s` | **DNS Sinkhole:** Starts out-of-band DNS service on `vmbr0`. |
+| **4** | `225` | `short-manager`| LXC | `0s` | **URL Shortener Admin:** Boots and begins backup lifecycle timers. |
+| **4** | `240` | `n8n` | LXC | `5s` | **Automation Engine:** Connects to PostgreSQL `n8n_db` on LXC 210. Starts before reverse proxy. |
+| **5** | `201` | `nginx-safe` | LXC | `5s` | **Safe Internal Ingress:** Starts Nginx split-horizon SSL reverse proxy for internal portals. |
+| **5** | `202` | `nginx-public` | LXC | `5s` | **Public Ingress:** Starts Nginx and `cloudflared` tunnel daemon to expose services externally. |
+| **5** | `245` | `mermaid` | LXC | `0s` | **Diagram Server:** Static/SvelteKit diagram editor behind `nginx-safe`. |
+| **6** | `205` | `pihole-oob` | LXC | `0s` | **DNS Sinkhole:** Starts out-of-band DNS service on `vmbr0`. |
 | **6** | `200` | `wan-controller`| LXC | `0s` | **Controller Scripts:** General background utilities. |
 
 ---

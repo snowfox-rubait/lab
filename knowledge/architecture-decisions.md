@@ -316,7 +316,7 @@ However, this topology introduced two security limitations:
 - **Proxmox Bridge:** Provisioned `vmbr7` on Proxmox host `/etc/network/interfaces` with zero physical ports (`bridge-ports none`).
 - **Core Router Interface:** Assigned subnet `10.70.70.0/24` with OpenWrt VM acting as default gateway on `10.70.70.1`.
 - **Workloads Hosted in `vmbr7`:**
-  - **`Database` (`10.70.70.10`):** Central multi-tenant PostgreSQL 17 & Redis 7 container serving Gitea, Immich, Vaultwarden, n8n, and BookStack.
+  - **`Database` (`10.70.70.10`):** Central multi-tenant PostgreSQL 17.12 & Redis 8.0.2 container serving Gitea, Immich, Vaultwarden, n8n, and BookStack.
   - **`DBBackup` (`10.70.70.11`):** Cold-backup sync container running scheduled automated `pg_dump` of local tenant databases and encrypted pull jobs from cloud providers (**Supabase** and **Neon**).
 
 #### 2.2 Strict Zero-Trust Inter-Bridge Firewall Policies
@@ -403,6 +403,7 @@ Instead of mDNS, we adopt **Centralized Unicast Local DNS** anchored in OpenWrt 
 | **Safe Internal Reverse Proxy**| `10.10.10.10` | `internal.lab` | `vmbr1` (Safe Apps Tier) |
 | **Gitea Source Control** | `10.10.10.15` | `gitea.lab` | `vmbr1` (Safe Internal) |
 | **n8n Workflow Automation** | `10.10.10.25` | `n8n.lab` | `vmbr1` (Safe Internal) |
+| **Short Link Manager** | `10.10.10.35` | `short.internal.lab` | `vmbr1` (Safe Internal) |
 | **Mermaid Diagram Server** | `10.10.10.26` | `mermaid.lab` | `vmbr1` (Safe Internal) |
 | **Mosquitto MQTT Broker** | `10.30.30.2` | `mqtt.lab` | `vmbr3` (IoT Zone) |
 | **Home Assistant Core** | `10.30.30.5` | `ha.lab` | `vmbr3` (IoT Zone) |

@@ -29,7 +29,7 @@ To maintain high availability and defense-in-depth, the network is partitioned i
         │ 10.10.10.0/24           │ 10.20.20.0/24           │ 10.30.30.0/24       │ 10.40.40.0/24       │ 10.50.50.0/24       │ 10.60.60.0/24
         ▼                         ▼                         ▼                     ▼                     ▼                     ▼
 [ nginx-safe (LXC 201) ]   [ nginx-public (LXC 202) ]   [ Home Assistant ]   [ Direct Outbound NAT ] [ Direct Port DMZ ]   [ Telegram Bots ]
- 10.10.10.10               10.20.20.10                   10.30.30.10          (No Ingress Proxy)     (No HTTP Proxy)       (Dedicated Egress)
+ 10.10.10.10               10.20.20.10                   10.30.30.5           (No Ingress Proxy)     (No HTTP Proxy)       (Dedicated Egress)
         │                         │                         │                     │                     │                     │
 ┌───────┴────────┐       ┌────────┴────────┐       ┌────────┴────────┐   ┌────────┴────────┐   ┌────────┴────────┐   ┌────────┴────────┐
 Central DB, n8n,          Vaultwarden Service       HA Core, Mosquitto    *Arr, qBittorrent,    Asterisk FreePBX,     Router Controller,

@@ -41,7 +41,8 @@ print(s.recv(4096).decode("utf-8", errors="replace"))
 
 ### 3. OpenWrt VM 100 (`ssh openwrt-vm` / `192.168.1.129`)
 ```bash
-# Check if USB Ethernet adapter has carrier
+# Check if USB Ethernet adapter has carrier (eth6) or VLAN 100 trunk (eth4)
+ip link show eth6
 ip link show eth4
 
 # Verify WAN fiber PPPoE status
@@ -99,7 +100,7 @@ ssh proxmox "pct exec 210 -- systemctl status postgresql"
 ### Issue: "Internet stopped working when switching ONU cable"
 1. **Check which port has carrier:**
    - On Archer C6: `ip link show wan`
-   - On OpenWrt VM: `ip link show eth4`
+   - On OpenWrt VM: `ip link show eth6` (USB) or `ip link show eth4` (VLAN 100)
 2. **Verify active default route on Archer C6:**
    - Run `ip route`
    - If ONU is on VM, route should be: `default via 192.168.1.129 dev br-lan metric 20`

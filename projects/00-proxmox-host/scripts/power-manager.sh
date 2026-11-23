@@ -34,6 +34,12 @@ CURRENT_HOUR=$(date +%H)
 CURRENT_MIN=$(date +%M)
 
 if [ "$CURRENT_HOUR" -eq 0 ] && [ "$CURRENT_MIN" -le 15 ]; then
+    UPTIME_SECS=$(cut -d. -f1 /proc/uptime)
+    if [ "$UPTIME_SECS" -lt 900 ]; then
+        logger -t power-manager "Boot grace period active ($((UPTIME_SECS / 60))m < 15m); skipping scheduled shutdown."
+        exit 0
+    fi
+
     if [ -f "$SHUTDOWN_FLAG" ]; then
         # Already scheduled in this cycle, exit idempotently
         exit 0

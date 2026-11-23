@@ -76,7 +76,7 @@ In Pi-hole v5, the admin web UI was hosted by Lighttpd with all assets and endpo
 An Nginx reverse proxy configured with `location / { proxy_pass http://192.168.1.135:80/admin/; }` rewritten `/api/*` into `/admin/api/*`, which `pihole-FTL` explicitly rejects.
 
 ### Resolution:
-In [`nginx-safe.conf`](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/nginx-safe.conf), separate the root URL redirect from path proxying:
+In [`nginx-safe.conf`](../projects/02-per-zone-nginx-proxies/nginx-safe.conf), separate the root URL redirect from path proxying:
 ```nginx
 server {
     listen 443 ssl;
@@ -142,7 +142,7 @@ The shortener platform utilizes a dual-tier security architecture:
 When opening the private admin UI (`short-admin.snowfox.live`), `app.py` triggers an outbound background call to `https://short.snowfox.live/api/links` to synchronize the link registry. If the Cloudflare Worker and custom domain route have not yet been deployed to Cloudflare via `wrangler`, the domain `short.snowfox.live` does not exist in DNS, triggering Python's `[Errno -2] Name or service not known`.
 
 ### Resolution:
-Deploy the Cloudflare Worker and KV binding in [`projects/13-personal-url-shortener/worker/`](file:///home/test/Documents/Obsidian%20Vault/lab/projects/13-personal-url-shortener/worker/) using Wrangler (`wrangler deploy`) or Terraform. Once the worker is deployed and bound to `short.snowfox.live`, the private admin dashboard synchronizes seamlessly.
+Deploy the Cloudflare Worker and KV binding in [`projects/13-personal-url-shortener/worker/`](../projects/13-personal-url-shortener/worker/) using Wrangler (`wrangler deploy`) or Terraform. Once the worker is deployed and bound to `short.snowfox.live`, the private admin dashboard synchronizes seamlessly.
 
 ---
 

@@ -35,10 +35,7 @@ For manual updates or immediate refreshes when adding new blocklists:
 # Update gravity database from remote upstream blocklists:
 ssh proxmox "pct exec 205 -- /usr/local/bin/pihole updateGravity"
 
-# Reload gravity blocklists into active memory without restarting DNS:
-ssh proxmox "pct exec 205 -- /usr/local/bin/pihole reloaddns"
-
-# Restart the FTL daemon completely:
+# Restart the FTL daemon completely (and flush memory caches):
 ssh proxmox "pct exec 205 -- systemctl restart pihole-FTL"
 ```
 
@@ -82,7 +79,7 @@ To assign an IP to a different group (e.g. assigning a new client `192.168.1.199
 ssh proxmox "pct exec 205 -- sqlite3 /etc/pihole/gravity.db \"
 INSERT OR IGNORE INTO client (ip, comment) VALUES ('192.168.1.199', 'New Managed Device');
 UPDATE client_by_group SET group_id = 1 WHERE client_id = (SELECT id FROM client WHERE ip = '192.168.1.199');
-\" && pct exec 205 -- /usr/local/bin/pihole reloaddns"
+\" && pct exec 205 -- systemctl restart pihole-FTL"
 ```
 
 ---

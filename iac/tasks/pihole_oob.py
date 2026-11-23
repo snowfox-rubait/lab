@@ -20,6 +20,8 @@ CUSTOM_HOSTS = """# Central Homelab .lab Domain Mapping (ADR-007)
 10.10.10.10 internal.lab
 10.10.10.15 gitea.lab
 10.10.10.25 n8n.lab
+10.10.10.26 mermaid.lab
+10.10.10.35 short.internal.lab
 10.30.30.2 mqtt.lab
 10.30.30.5 ha.lab
 """
@@ -28,7 +30,7 @@ server.shell(
     name="Update Pi-hole custom local DNS records",
     commands=[
         f"cat << 'EOF' > /etc/pihole/custom.list\n{CUSTOM_HOSTS}EOF",
-        "pihole restartdns reload",
+        "systemctl restart pihole-FTL",
     ],
 )
 

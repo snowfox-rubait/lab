@@ -18,7 +18,7 @@ Not everything that uses the internet is a "public-facing online service." Confu
 | **Headscale** | **Undecided / Future Evaluation** | **Deferred** | **Deferred** | Separated from `vmbr2`; deferred until core stack is battle-tested |
 | **Telegram Bots (06 & 09)** | **Outbound Only (Long-Polling)**| **NO** | **NO** | Egress polling to `api.telegram.org` (No listening port) |
 | **Gitea, Immich, BookStack**| **Inbound (Private LAN/Mesh)** | **NO** | **NO** | Tailscale / Split DNS (`*.snowfox.live`) / Safe Internal (`10.10.10.0/24`) |
-| **Home Assistant Core** | **Inbound (Private LAN/Mesh)** | **NO** | **NO** | Tailscale node in `vmbr3` (`10.30.30.10`) |
+| **Home Assistant Core** | **Inbound (Private LAN/Mesh)** | **NO** | **NO** | Tailscale node in `vmbr3` (`10.30.30.5`) |
 | **MQTT Broker (Mosquitto)** | **Local Inbound Only** | **NO** | **NO** | Local Wi-Fi VLAN 30 (`10.30.30.2:1883`) |
 | **Central Database (Postgres)**| **Isolated Offline** | **NO** | **NO** | Dedicated `vmbr7` (Internal pinholes only) |
 | **Torrent (*Arr Stack)** | **Outbound Only** | **NO** | **NO** | Outbound NAT through VPN |

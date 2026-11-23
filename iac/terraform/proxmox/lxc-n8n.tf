@@ -1,7 +1,7 @@
 # ==============================================================================
 # Declarative Proxmox LXC Definition: LXC 240 (n8n)
 # Zone: vmbr1 (Safe Internal)
-# IP: 10.10.10.25 / FQDN: n8n.internal.lab (n8n.snowfox.live)
+# IP: 10.10.10.25 / FQDN: n8n.lab (n8n.snowfox.live)
 # ==============================================================================
 
 resource "proxmox_virtual_environment_container" "n8n" {

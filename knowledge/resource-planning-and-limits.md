@@ -49,9 +49,11 @@ Here is the exact capacity breakdown for your intended homelab suite:
 | **OpenWrt VM (VM 100)** | KVM | 1 vCPU | 512 MiB | ~180 MiB | `vmbr0`..`vmbr7` |
 | **WAN Controller (LXC 200)** | LXC | 1 vCPU | 512 MiB | ~65 MiB | `vmbr0` |
 | **Pi-hole OOB (LXC 205)** | LXC | 1 vCPU | 512 MiB | ~95 MiB | `vmbr0` |
+| **Safe Reverse Proxy (LXC 201)**| LXC | 1 vCPU | 512 MiB | ~35 MiB | `vmbr1` |
+| **Public Reverse Proxy (LXC 202)**| LXC | 1 vCPU | 512 MiB | ~40 MiB | `vmbr2` |
 | **Central Database (LXC 210)**| LXC | 2 vCPU | 2048 MiB | ~400 MiB - 1 GiB | `vmbr7` |
 | **Vaultwarden (LXC 220)** | LXC | 1 vCPU | 512 MiB | ~80 MiB | `vmbr2` |
-| **Headscale (Deferred)** | LXC | 1 vCPU | 512 MiB | ~60 MiB | Undecided / Separated |
+| **Short Link Manager (LXC 225)**| LXC | 1 vCPU | 512 MiB | ~25 MiB | `vmbr1` |
 | **n8n Automation (LXC 240)** | LXC | 1 vCPU | 1024 MiB | ~290 MiB | `vmbr1` |
 | **Mermaid Live Editor (LXC 245)**| LXC | 1 vCPU | 512 MiB | ~15 MiB | `vmbr1` |
 | **Telegram Hub (LXC 250)** | LXC | 1 vCPU | 512 MiB | ~70 MiB | `vmbr0` / `vmbr1` |
