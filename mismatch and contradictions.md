@@ -1,701 +1,380 @@
-# 🔍 Homelab Documentation Audit: Mismatches, Contradictions & Outdated Information
+# 🔍 Comprehensive Audit: Mismatches, Contradictions & Outdated Information
 
-> **Audit Date:** 2026-11-23  
-> **Target Directory:** `~/Documents/Obsidian Vault/lab/` (`/home/test/Documents/Obsidian Vault/lab/`)  
-> **Scope:** Full-vault exhaustive cross-examination across 110 files (47 Markdown architecture & runbook documents, IaC playbooks, Terraform configurations, and service scripts).  
-> **Methodology:** Two comprehensive passes were performed. Every identified issue is cataloged by topic with affected file paths, exact line numbers, quoted text, nature of the discrepancy, and authoritative resolution.
-
----
-
-## 📑 Table of Topics
-
-1. [Topic 1: Vaultwarden Public Registration Policy (`SIGNUPS_ALLOWED=true` vs `false`)](#topic-1-vaultwarden-public-registration-policy-signups_allowedtrue-vs-false)
-2. [Topic 2: Home Assistant IP Assignment (`10.30.30.5` vs `10.30.30.10`) & Hardware Collision with ESP32](#topic-2-home-assistant-ip-assignment-1030305-vs-10303010--hardware-collision-with-esp32)
-3. [Topic 3: Central Database Engine & Redis Versioning (`PostgreSQL 17.11` vs `17.12`, `Redis 7` vs `Redis 8.0.2`)](#topic-3-central-database-engine--redis-versioning-postgresql-1711-vs-1712-redis-7-vs-redis-802)
-4. [Topic 4: Vaultwarden Database Firewall Masquerade & `pg_hba.conf` Source Subnet (`10.20.20.11/32` vs `10.70.70.0/24`)](#topic-4-vaultwarden-database-firewall-masquerade--pg_hbaconf-source-subnet-1020201132-vs-107070024)
-5. [Topic 5: OpenWrt VM Physical Carrier Interface for USB Ethernet Dongle (`eth4` vs `eth6`)](#topic-5-openwrt-vm-physical-carrier-interface-for-usb-ethernet-dongle-eth4-vs-eth6)
-6. [Topic 6: Pi-hole v6 FTL Reload CLI Command Compatibility (`pihole restartdns reload` / `pihole reloaddns` vs `systemctl restart pihole-FTL`)](#topic-6-pi-hole-v6-ftl-reload-cli-command-compatibility-pihole-restartdns-reload--pihole-reloaddns-vs-systemctl-restart-pihole-ftl)
-7. [Topic 7: Missing Authoritative Unicast DNS (`.lab`) Mappings in `iac/tasks/pihole_oob.py` & `ADR-007`](#topic-7-missing-authoritative-unicast-dns-lab-mappings-in-iactaskspihole_oobpy--adr-007)
-8. [Topic 8: Web Framework Architecture for Internal Management UIs (`Python/Flask` vs Standard Library `http.server`)](#topic-8-web-framework-architecture-for-internal-management-uis-pythonflask-vs-standard-library-httpserver)
-9. [Topic 9: Nightly Hypervisor Shutdown Uptime Guard Claim vs Script Implementation](#topic-9-nightly-hypervisor-shutdown-uptime-guard-claim-vs-script-implementation)
-10. [Topic 10: Redundant Midnight Execution Rule in `power-manager.cron`](#topic-10-redundant-midnight-execution-rule-in-power-managercron)
-11. [Topic 11: Proxmox Host VM & LXC Startup Sequencing Table Omissions](#topic-11-proxmox-host-vm--lxc-startup-sequencing-table-omissions)
-12. [Topic 12: Fleet Capacity Planning Matrix Omissions & Outdated Service Inclusion](#topic-12-fleet-capacity-planning-matrix-omissions--outdated-service-inclusion)
-13. [Topic 13: Live Public DNS Records Manifest Omissions in `inventory.md`](#topic-13-live-public-dns-records-manifest-omissions-in-inventorymd)
-14. [Topic 14: Telegram Bot Architectural Target: Router-Native vs Proxmox/n8n Offloading](#topic-14-telegram-bot-architectural-target-router-native-vs-proxmoxn8n-offloading)
-15. [Topic 15: Canonical FQDN Inconsistency for Internal Services (`*.internal.lab` vs `*.lab`)](#topic-15-canonical-fqdn-inconsistency-for-internal-services-internallab-vs-lab)
-16. [Topic 16: Missing Virtual Host Blocks in `nginx-safe.conf` for Script-Advertised Domains (`photos` and `internal`)](#topic-16-missing-virtual-host-blocks-in-nginx-safeconf-for-script-advertised-domains-photos-and-internal)
-17. [Topic 17: Hardcoded Literal Hardware MAC Addresses vs Environment Variable Standard](#topic-17-hardcoded-literal-hardware-mac-addresses-vs-environment-variable-standard)
-18. [Topic 18: Project 05 Web UI Trial Rollback Countdown Discrepancy (60s vs 45s)](#topic-18-project-05-web-ui-trial-rollback-countdown-discrepancy-60s-vs-45s)
-19. [Topic 19: Broken and Malformed File Links](#topic-19-broken-and-malformed-file-links)
+> **Audited Target Directory:** `~/Documents/Obsidian Vault/lab/`  
+> **Total Files Audited:** 47 Markdown Documents (+ Associated IaC & Terraform Definitions)  
+> **Audit Methodology:** Two-pass exhaustive cross-referencing across all architecture records, runbooks, inventory manifests, IaC playbooks, and configuration templates.
 
 ---
 
-## Topic 1: Vaultwarden Public Registration Policy (`SIGNUPS_ALLOWED=true` vs `false`)
-
-### Description
-There is a direct contradiction regarding whether public account signups are allowed on the live production password vault (`vault.snowfox.live`). `inventory.md` indicates that direct user registrations are open, whereas the authoritative service documentation, environment configuration tables, and migration report specify that direct signups are strictly disabled and that new users are onboarded exclusively via admin invitation tokens.
-
-### Affected Files and Line Numbers
-
-1. **`inventory.md`**
-   - **Line 155:**
-     > `| **Vaultwarden Production Service (LXC 220)** | Debian 13 LXC (Docker) | 10.20.20.11 (vmbr2) | 🟢 Live | Production Vaultwarden (:8443 HTTPS via Homelab CA), signups active (SIGNUPS_ALLOWED=true), storage quotas enforced (10MB/100MB/50MB), 135 organized ciphers with native SSH Keys, backed by central PostgreSQL (projects/03-vaultwarden-service) |`
-     *(Contradicts actual production policy by stating `signups active (SIGNUPS_ALLOWED=true)`).*
-
-2. **`projects/03-vaultwarden-service/README.md`**
-   - **Line 7:**
-     > `> **Active Production State:** 🟢 3 Active Users | Signups Disabled (SIGNUPS_ALLOWED=false) | Storage Hardened | 135 Organized Ciphers`
-   - **Line 44:**
-     > `| SIGNUPS_ALLOWED | false | Direct registration disabled. New family members onboarded via admin invitation token |`
-
-3. **`projects/03-vaultwarden-service/migration-report.md`**
-   - **Lines 132–134:**
-     > `2. Public Signup Lockdown:`  
-     > `- Policy: SIGNUPS_ALLOWED=false strictly enforced in LXC 220 container environment.`  
-     > `- Verification: Live public registration requests return 400 Bad Request ("Registration not allowed"). Account creation requires direct administrator intervention or tokenized invitation.`
-
-### Resolution / Source of Truth
-`projects/03-vaultwarden-service/README.md` and `migration-report.md` represent the live, production-enforced state: `SIGNUPS_ALLOWED=false`. Line 155 in `inventory.md` contains outdated or copy-pasted text that must be corrected to `signups disabled (SIGNUPS_ALLOWED=false)`.
+## 📑 Table of Contents
+1. [Topic 1: Vaultwarden Open Signups Policy (`SIGNUPS_ALLOWED=true` vs `false`)](#topic-1-vaultwarden-open-signups-policy-signups_allowedtrue-vs-false)
+2. [Topic 2: Vaultwarden `/admin` Lockdown Architecture (Stealth 404 vs Hard 404 vs Dual-Port)](#topic-2-vaultwarden-admin-lockdown-architecture-stealth-404-vs-hard-404-vs-dual-port)
+3. [Topic 3: Central Database (`db-central` LXC 210) Redis Version (Redis 7 vs Redis 8.0.2)](#topic-3-central-database-db-central-lxc-210-redis-version-redis-7-vs-redis-802)
+4. [Topic 4: Central Database (`db-central` LXC 210) PostgreSQL Minor Version (17.11 vs 17.12)](#topic-4-central-database-db-central-lxc-210-postgresql-minor-version-1711-vs-1712)
+5. [Topic 5: RFC 3442 DHCP Option 121 / 249 Syntax (Missing Default Gateway `0.0.0.0/0`)](#topic-5-rfc-3442-dhcp-option-121--249-syntax-missing-default-gateway-00000)
+6. [Topic 6: Reverse Proxy Container Base OS Template (Debian 12 Bookworm vs Debian 13 Trixie)](#topic-6-reverse-proxy-container-base-os-template-debian-12-bookworm-vs-debian-13-trixie)
+7. [Topic 7: Proxmox Host Hardware Identity, WoL S5 State & Router RTC Battery Assumptions](#topic-7-proxmox-host-hardware-identity-wol-s5-state--router-rtc-battery-assumptions)
+8. [Topic 8: SSH Client Config Reference for Proxmox Host (`Host proxmox` vs Literal IP `192.168.1.2`)](#topic-8-ssh-client-config-reference-for-proxmox-host-host-proxmox-vs-literal-ip-19216812)
+9. [Topic 9: Pi-hole v6 FTL Web Admin Interface & Reverse Proxy Target Path (`/admin/` vs `:80`)](#topic-9-pi-hole-v6-ftl-web-admin-interface--reverse-proxy-target-path-admin-vs-80)
+10. [Topic 10: Pi-hole Gravity Blocklist Blocked Domain Counts (40k vs 148,038 vs 152k)](#topic-10-pi-hole-gravity-blocklist-blocked-domain-counts-40k-vs-148038-vs-152k)
+11. [Topic 11: Local Domain Naming Inconsistencies (`.lab` vs `*.snowfox.live` vs `.lan` & Missing DNS Mappings)](#topic-11-local-domain-naming-inconsistencies-lab-vs-snowfoxlive-vs-lan--missing-dns-mappings)
+12. [Topic 12: OpenWrt VM WAN Interface Mapping & Routing Metrics (Prototype `eth4` vs Final `eth6` / `eth4`)](#topic-12-openwrt-vm-wan-interface-mapping--routing-metrics-prototype-eth4-vs-final-eth6--eth4)
+13. [Topic 13: Centralized Telegram Bot Hub Architecture & Network Zone Placement](#topic-13-centralized-telegram-bot-hub-architecture--network-zone-placement)
+14. [Topic 14: Intrusion Prevention Architecture: CrowdSec Status (Rejected vs Active Mentions)](#topic-14-intrusion-prevention-architecture-crowdsec-status-rejected-vs-active-mentions)
+15. [Topic 15: Vaultwarden Database Migration Headcount vs Active Production State (127 vs 135 Ciphers, 2 vs 3 Users)](#topic-15-vaultwarden-database-migration-headcount-vs-active-production-state-127-vs-135-ciphers-2-vs-3-users)
+16. [Topic 16: Vaultwarden Breach Audit Watchdog Automation Interval (10-Minute vs 15-Minute Polling)](#topic-16-vaultwarden-breach-audit-watchdog-automation-interval-10-minute-vs-15-minute-polling)
+17. [Topic 17: Intra-Subnet MQTT Client Isolation vs Routed Firewall Rules (`EXP-003`)](#topic-17-intra-subnet-mqtt-client-isolation-vs-routed-firewall-rules-exp-003)
+18. [Topic 18: Dual Identity Discrepancy for IP `192.168.1.153` (ThinkPad Wi-Fi Standby vs `Host laptop` Haw)](#topic-18-dual-identity-discrepancy-for-ip-1921681153-thinkpad-wi-fi-standby-vs-host-laptop-haw)
 
 ---
 
-## Topic 2: Home Assistant IP Assignment (`10.30.30.5` vs `10.30.30.10`) & Hardware Collision with ESP32
+## Topic 1: Vaultwarden Open Signups Policy (`SIGNUPS_ALLOWED=true` vs `false`)
 
-### Description
-Multiple architecture and reverse proxy documents assign the Home Assistant Core service to `10.30.30.10`. However, throughout the rest of the vault, `10.30.30.5` is established as the canonical static IP for Home Assistant, while `10.30.30.10` is reserved specifically for the physical **ESP32 Dev Board** (`MAC_ESP32`). Deploying Home Assistant on `10.30.30.10` creates an immediate Layer-2 ARP conflict on `vmbr3`—a mistake explicitly cautioned against in `knowledge/mistakes-to-avoid.md`.
-
-### Affected Files and Line Numbers
-
-1. **`knowledge/ingress-service-classification.md`**
-   - **Line 21:**
-     > `| **Home Assistant Core** | Inbound (Private LAN/Mesh) | NO | NO | Tailscale node in vmbr3 (10.30.30.10) |`
-     *(Assigns Home Assistant to `10.30.30.10`).*
-
-2. **`projects/02-per-zone-nginx-proxies/README.md`**
-   - **Lines 31–32 (Master Architecture ASCII Diagram):**
-     > `[ Home Assistant ]`  
-     > ` 10.30.30.10`
-     *(Assigns Home Assistant to `10.30.30.10`).*
-
-3. **`README.md`**
-   - **Line 163:**
-     > `HA["⚪ Home Assistant Core (10.30.30.5)<br/>Native Tailscale Integration (Planned)"]`
-
-4. **`inventory.md`**
-   - **Line 114:**
-     > `| **Home Assistant** | 10.30.30.5 | ha.lab | vmbr3 (IoT Zone) | Central Home Automation Hub |`
-   - **Line 163:**
-     > `| **Home Assistant Core** | Proxmox VM / LXC | 10.30.30.5 (vmbr3) | ⚪ Planned | Planned smart home hub with native Tailscale |`
-   - **Line 136 (Colliding Static Lease):**
-     > `| **ESP32 Dev Board** | MAC_ESP32 | 10.30.30.10 / Dynamic | IoT Sensor / ESPHome Node (VLAN 30) |`
-
-5. **`knowledge/architecture-decisions.md` (ADR-007)**
-   - **Line 408:**
-     > `| **Home Assistant Core** | 10.30.30.5 | ha.lab | vmbr3 (IoT Zone) |`
-   - **Line 118 (Colliding DHCP Lease):**
-     > `OpenWrt VM serves DHCP leases in 10.30.30.0/24 with static leases for MAC_ESP32 (10.30.30.10) and MAC_ESP8266 (10.30.30.11).`
-
-6. **`projects/02-per-zone-nginx-proxies/README.md`**
-   - **Line 168:**
-     > `- ha.snowfox.live -> 10.30.30.5:8123 (Home Assistant Core)`
-     *(Contradicts its own ASCII diagram on line 32 of the same file).*
-
-7. **`projects/02-per-zone-nginx-proxies/nginx-safe.conf`**
-   - **Lines 209 & 217:**
-     > `# Upstream: 10.30.30.5:8123 (HA Core inside vmbr3)`  
-     > `proxy_pass http://10.30.30.5:8123;`
-
-8. **`iac/tasks/pihole_oob.py`**
-   - **Line 24:**
-     > `10.30.30.5 ha.lab`
-
-9. **`projects/01-dual-openwrt-routing/experiments/003-iot-vlan30-trunking.md`**
-   - **Lines 164 & 233:**
-     > `uci set dhcp.esp32.ip='10.30.30.10'`  
-     > `Intra-subnet traffic (e.g. ESP32 at 10.30.30.10 communicating with Mosquitto at 10.30.30.2 on vmbr3)...`
-
-10. **`knowledge/mistakes-to-avoid.md`**
-    - **Line 74:**
-      > `- Problem: Assigning the same IP (e.g. 10.30.30.10) to both a central server (Mosquitto MQTT broker) and a DHCP client device (ESP32) creates an immediate ARP collision and breaks network routing.`
-
-### Resolution / Source of Truth
-The canonical static IP for Home Assistant is `10.30.30.5` (`ha.lab` / `ha.snowfox.live:8123`). The references to `10.30.30.10` in `knowledge/ingress-service-classification.md` (line 21) and `projects/02-per-zone-nginx-proxies/README.md` (line 32) are erroneous and should be updated to `10.30.30.5`.
+- **Description:** A severe security policy contradiction exists regarding whether public account registrations are permitted on the production password manager. `inventory.md` incorrectly documents open signups as active (`SIGNUPS_ALLOWED=true`), whereas the core project architecture, live status reports, and migration documents specify that open registration is strictly disabled (`SIGNUPS_ALLOWED=false`) and invitation-only.
+- **Files & Line Numbers:**
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L158):
+    - **Line 158:** `| **Vaultwarden Production Service (LXC 220)** | Debian 13 LXC (Docker) | 10.20.20.11 (vmbr2) | 🟢 Live | Production Vaultwarden (:8443 HTTPS via Homelab CA), signups active (SIGNUPS_ALLOWED=true), storage quotas enforced (10MB/100MB/50MB), 135 organized ciphers with native SSH Keys, backed by central PostgreSQL (projects/03-vaultwarden-service) |`
+  - [projects/03-vaultwarden-service/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/README.md#L7):
+    - **Line 7:** `> **Active Production State:** 🟢 3 Active Users | Signups Disabled (SIGNUPS_ALLOWED=false) | Storage Hardened | 135 Organized Ciphers`
+    - **Line 131:** `SIGNUPS_ALLOWED=false`
+    - **Line 151:** `1. **Disabling Open Signups:** Setting SIGNUPS_ALLOWED=false and INVITATIONS_ALLOWED=true in Vaultwarden environment variables.`
+  - [projects/03-vaultwarden-service/cloudflare-live-status.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/cloudflare-live-status.md#L26):
+    - **Line 26:** `- SIGNUPS_ALLOWED=false enforced.`
+  - [projects/03-vaultwarden-service/migration-plan.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/migration-plan.md#L61):
+    - **Line 61:** `SIGNUPS_ALLOWED=false`
+  - [projects/03-vaultwarden-service/migration-report.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/migration-report.md#L133):
+    - **Line 133:** `- Policy: SIGNUPS_ALLOWED=false strictly enforced in LXC 220 container environment.`
+- **Resolution Note:** Update `inventory.md` line 158 to `signups disabled (SIGNUPS_ALLOWED=false, INVITATIONS_ALLOWED=true)`.
 
 ---
 
-## Topic 3: Central Database Engine & Redis Versioning (`PostgreSQL 17.11` vs `17.12`, `Redis 7` vs `Redis 8.0.2`)
+## Topic 2: Vaultwarden `/admin` Lockdown Architecture (Stealth 404 vs Hard 404 vs Dual-Port)
 
-### Description
-There is inconsistent version tracking across the hypervisor runbooks, architecture decision records, and database service documentation. Older documents record PostgreSQL as `17.11` and Redis as `Redis 7`, while current inventory and project specifications reflect the deployed `PostgreSQL 17.12` and `Redis 8.0.2`.
-
-### Affected Files and Line Numbers
-
-1. **`projects/00-proxmox-host/runbook.md`**
-   - **Line 174:**
-     > `| 2 | 210 | db-central | LXC | 10s | Central Database Tier: Starts PostgreSQL 17.11 & Redis 7 so database sockets are ready for tenants. |`
-
-2. **`knowledge/architecture-decisions.md` (ADR-006)**
-   - **Line 319:**
-     > `- **Database (10.70.70.10):** Central multi-tenant PostgreSQL 17 & Redis 7 container serving Gitea, Immich, Vaultwarden, n8n, and BookStack.`
-
-3. **`inventory.md`**
-   - **Line 20:**
-     > `| **Central Database** | Multi-Tenant Postgres 17 & Redis 8 | Debian 13 LXC (Proxmox LXC 210) | Database Tier (10.70.70.10:5432) (projects/12-central-database-service) |`
-   - **Line 108:**
-     > `| **Central Database** | 10.70.70.10 | db.lab | vmbr7 (Database Tier) | Multi-tenant PostgreSQL 17.12 & Redis 8.0.2 |`
-
-4. **`projects/12-central-database-service/README.md`**
-   - **Line 27:**
-     > `| - PostgreSQL 17.12 Multi-Tenant |`
-   - **Line 28:**
-     > `| - Redis 8.0.2 Session Store |`
-
-### Resolution / Source of Truth
-The current live package versions on Debian 13 (Trixie) are **PostgreSQL 17.12** and **Redis 8.0.2**. `projects/00-proxmox-host/runbook.md` line 174 and `knowledge/architecture-decisions.md` line 319 retain outdated minor and major version numbers from early deployment drafts.
+- **Description:** `projects/03-vaultwarden-service/README.md` contains outdated architectural specifications describing an unconditional hard `404` for public Cloudflare Tunnel traffic, coupled with a separate management server block listening on `10.20.20.10:8443 ssl`. In contrast, the live deployed Nginx configuration ([nginx-public.conf](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/nginx-public.conf)), master [README.md](file:///home/test/Documents/Obsidian%20Vault/lab/README.md), and [problems to fix.md](file:///home/test/Documents/Obsidian%20Vault/lab/problems%20to%20fix.md) reflect the unified, resolved architecture: a single port 80 listener using `set_real_ip_from 127.0.0.1; real_ip_header CF-Connecting-IP;`, an IP allowlist (`192.168.1.197` and `10.10.10.0/24`), and `error_page 403 =404 @notfound;` to yield a stealth 404 for unauthorized visitors.
+- **Files & Line Numbers:**
+  - [projects/03-vaultwarden-service/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/README.md#L72):
+    - **Line 72:** `- **Public Behavior (Cloudflare Tunnel Listener):** Hard 404 response. Because Cloudflare Tunnel ingress arrives locally from the tunnel daemon (10.20.20.10), relying on client IP checks on the public block is bypassable. Therefore, the public-facing server block returns an unconditional 404 for /admin.`
+    - **Line 96:** `listen 10.20.20.10:8443 ssl;`
+  - [projects/02-per-zone-nginx-proxies/nginx-public.conf](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/nginx-public.conf#L11-L26):
+    - **Lines 11-12:** `set_real_ip_from 127.0.0.1; real_ip_header CF-Connecting-IP;`
+    - **Lines 22-26:** `location /admin { error_page 403 =404 @notfound; allow 192.168.1.197; allow 10.10.10.0/24; deny all; ... }`
+  - [README.md](file:///home/test/Documents/Obsidian%20Vault/lab/README.md#L154):
+    - **Line 154:** `NginxPublic["🟢 LXC 202: nginx-public (10.20.20.10)<br/>cloudflared Ingress Tunnel Daemon<br/>Real-IP (CF-Connecting-IP)<br/>Stealth 404 /admin Lockdown"]`
+  - [problems to fix.md](file:///home/test/Documents/Obsidian%20Vault/lab/problems%20to%20fix.md#L21-L29):
+    - **Lines 21-24:** `1.1 Inconsistent Admin Lockdown Behavior in Vaultwarden Docs vs. Nginx Config [RESOLVED] ... Deployed error_page 403 =404 @notfound; with an internal @notfound handler in nginx-public.conf on LXC 202.`
+    - **Lines 28-29:** `Added set_real_ip_from 127.0.0.1; and real_ip_header CF-Connecting-IP; to restore actual visitor IPs...`
+    - **Line 124:** `Admin Portal Response Policy [RESOLVED]: Configured stealth 404 Not Found for unauthorized external callers using error_page 403 =404 @notfound; in nginx-public.conf on LXC 202.`
+- **Resolution Note:** Update `projects/03-vaultwarden-service/README.md` lines 72 and 96 to remove the legacy dual-port/hard-404 snippet and align with `nginx-public.conf`.
 
 ---
 
-## Topic 4: Vaultwarden Database Firewall Masquerade & `pg_hba.conf` Source Subnet (`10.20.20.11/32` vs `10.70.70.0/24`)
+## Topic 3: Central Database (`db-central` LXC 210) Redis Version (Redis 7 vs Redis 8.0.2)
 
-### Description
-In `projects/00-proxmox-host/troubleshooting-and-post-mortem.md`, an outage incident is documented where Vaultwarden crashed on startup (`502 Bad Gateway`) because the OpenWrt VM gateway applies outbound NAT/masquerade when routing inter-bridge traffic from `vmbr2` to `vmbr7`. PostgreSQL on LXC 210 received connections from source IP `10.70.70.1` and rejected them because `pg_hba.conf` was restricted strictly to `10.20.20.11/32`. The incident was resolved by opening `pg_hba.conf` to `10.70.70.0/24`. However, `projects/03-vaultwarden-service/migration-plan.md` still publishes the pre-incident, broken `10.20.20.11/32` rule as its instruction set.
-
-### Affected Files and Line Numbers
-
-1. **`projects/00-proxmox-host/troubleshooting-and-post-mortem.md`**
-   - **Lines 58–65 (Issue D: Production Post-Mortem):**
-     > `* Root Cause: When Vaultwarden (10.20.20.11) routes through the OpenWrt VM gateway into vmbr7, the OpenWrt firewall masquerades the traffic with source IP 10.70.70.1. PostgreSQL's pg_hba.conf was locked down to only allow 10.20.20.11/32.`  
-     > `* Fix: Update /etc/postgresql/17/main/pg_hba.conf on db-central (LXC 210) to permit the database subnet gateway:`  
-     > `hostssl vaultwarden_db vaultwarden_user 10.70.70.0/24 scram-sha-256`
-
-2. **`projects/03-vaultwarden-service/migration-plan.md`**
-   - **Line 52:**
-     > `hostssl vaultwarden_db vaultwarden_user 10.20.20.11/32 scram-sha-256`  
-     *(Outdated instruction that causes database authentication failure).*
-
-3. **`projects/12-central-database-service/README.md`**
-   - **Line 51:**
-     > `| **Vaultwarden** | vaultwarden_db | vaultwarden_user | 10.20.20.11/32 (routed via 10.70.70.0/24) | TCP: 5432 |`  
-     *(Ambiguous phrasing; does not explicitly state that `pg_hba.conf` must authorize `10.70.70.0/24`).*
-
-### Resolution / Source of Truth
-The post-mortem fix in `projects/00-proxmox-host/troubleshooting-and-post-mortem.md` is the operational reality: `pg_hba.conf` must authorize `10.70.70.0/24`. `migration-plan.md` line 52 contains outdated instructions that would re-introduce the outage if reapplied.
+- **Description:** There is an explicit version mismatch regarding Redis deployed on the central database container (`db-central` on `vmbr7` at `10.70.70.10`). Three files cite Redis 7, whereas seven other authoritative documents, including the database project documentation, inventory, startup sequencing, and architecture records, cite Redis 8.0.2.
+- **Files & Line Numbers:**
+  - *Citing Redis 7:*
+    - [README.md](file:///home/test/Documents/Obsidian%20Vault/lab/README.md#L144) — **Line 144:** `Database["🟢 LXC 210: db-central (10.70.70.10)<br/>Multi-Tenant PostgreSQL 17 + Redis 7<br/>Strict SCRAM-SHA-256 Authentication"]`
+    - [projects/03-vaultwarden-service/migration-report.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/migration-report.md#L16) — **Line 16:** `Provisioned LXC 210 (db-central) on dedicated offline bridge vmbr7 (10.70.70.10) running PostgreSQL 17 and Redis 7.`
+    - [projects/02-per-zone-nginx-proxies/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/README.md#L145) — **Line 145:** `db-central (LXC 210, 10.70.70.10): Central PostgreSQL 17.11 & Redis 7 cluster.`
+  - *Citing Redis 8 / 8.0.2:*
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L20) — **Line 20:** `| **Central Database** | Multi-Tenant Postgres 17 & Redis 8 | Debian 13 LXC (Proxmox LXC 210) | Database Tier (10.70.70.10:5432) |`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L93) — **Line 93:** `Central Multi-Tenant DB (10.70.70.10: PostgreSQL 17.12, Redis 8.0.2), DBBackup sync`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L111) — **Line 111:** `Multi-tenant PostgreSQL 17.12 & Redis 8.0.2`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L159) — **Line 159:** `Multi-tenant PostgreSQL 17.12 (scram-sha-256, SSL enforced) + Redis 8.0.2`
+    - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L319) — **Line 319:** `Central multi-tenant PostgreSQL 17.12 & Redis 8.0.2 container serving Gitea, Immich, Vaultwarden, n8n, and BookStack.`
+    - [knowledge/future-roadmap.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/future-roadmap.md#L97) — **Line 97:** `Central Database (PostgreSQL 17.12 / Redis 8.0.2)`
+    - [projects/00-proxmox-host/runbook.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/00-proxmox-host/runbook.md#L174) — **Line 174:** `Starts PostgreSQL 17.12 & Redis 8.0.2 so database sockets are ready for tenants.`
+    - [projects/00-proxmox-host/troubleshooting-and-post-mortem.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/00-proxmox-host/troubleshooting-and-post-mortem.md#L30) — **Line 30:** `Starts PostgreSQL 17.12 and Redis 8.0.2`
+    - [projects/12-central-database-service/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/12-central-database-service/README.md#L33) — **Line 33:** `- Redis 8.0.2 Session Store`
+- **Resolution Note:** Update `README.md` line 144, `migration-report.md` line 16, and `projects/02-per-zone-nginx-proxies/README.md` line 145 to state Redis 8.0.2.
 
 ---
 
-## Topic 5: OpenWrt VM Physical Carrier Interface for USB Ethernet Dongle (`eth4` vs `eth6`)
+## Topic 4: Central Database (`db-central` LXC 210) PostgreSQL Minor Version (17.11 vs 17.12)
 
-### Description
-`knowledge/troubleshooting-playbook.md` directs operators to run `ip link show eth4` to verify whether the USB Ethernet adapter (`35b5:3500`) has link carrier. However, following the VLAN trunking redesign in EXP-002, `eth4` on VM 100 was permanently allocated to `net4` (`vmbr100` / `wan_vlan` 802.1Q trunk). The hotplugged USB Ethernet adapter (`usb0` / `wan_fiber`) was re-enumerated as `eth6`.
-
-### Affected Files and Line Numbers
-
-1. **`knowledge/troubleshooting-playbook.md`**
-   - **Line 45:**
-     > `# Check if USB Ethernet adapter has carrier`  
-     > `ip link show eth4`
-   - **Line 102:**
-     > `- On OpenWrt VM: ip link show eth4`  
-     *(Directs operator to inspect `eth4` instead of `eth6` for USB carrier).*
-
-2. **`projects/01-dual-openwrt-routing/experiments/001-failover-wan.md`**
-   - **Line 49:**
-     > `set network.wan_fiber.device='eth4'`  
-     *(Historical initial prototype state prior to EXP-002 trunking).*
-
-3. **`inventory.md`**
-   - **Line 218:**
-     > `| net4 (virtio) | enp12s0.100 (VLAN 100)| vmbr100| eth4 (wan_vlan) | Dynamic PPPoE | Trunked Direct ISP PPPoE Dialer (Mode 2/3) | 🟢 Live (Metric 10) |`
-   - **Line 219:**
-     > `| usb0 (CDC Ether) | USB 2.0 Bus Passthrough | Direct Guest USB | eth6 (wan_fiber) | Dynamic PPPoE | Direct Fiber Dongle (Emergency Backup WAN) | ⚪ Standby |`
-
-4. **`projects/00-proxmox-host/troubleshooting-and-post-mortem.md`**
-   - **Lines 68–75 (Issue E):**
-     > `Proxmox assigned net5 (vmbr7) to VM 100, which Linux enumerated as eth5, while UCI network config had previously referenced hotplugged eth6.`
-
-### Resolution / Source of Truth
-`inventory.md` lines 218–219 represent the current interface mapping: `eth4` is `wan_vlan` (VLAN 100), and `eth6` is `wan_fiber` (USB adapter). The commands in `knowledge/troubleshooting-playbook.md` lines 45 and 102 must be updated to `ip link show eth6`.
+- **Description:** `projects/02-per-zone-nginx-proxies/README.md` references PostgreSQL 17.11, whereas all other references specify PostgreSQL 17.12.
+- **Files & Line Numbers:**
+  - *Citing PostgreSQL 17.11:*
+    - [projects/02-per-zone-nginx-proxies/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/README.md#L145) — **Line 145:** `- db-central (LXC 210, 10.70.70.10): Central PostgreSQL 17.11 & Redis 7 cluster.`
+  - *Citing PostgreSQL 17.12:*
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L93) — **Line 93:** `PostgreSQL 17.12`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L111) — **Line 111:** `PostgreSQL 17.12`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L159) — **Line 159:** `PostgreSQL 17.12`
+    - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L319) — **Line 319:** `PostgreSQL 17.12`
+    - [knowledge/future-roadmap.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/future-roadmap.md#L97) — **Line 97:** `PostgreSQL 17.12`
+    - [projects/00-proxmox-host/runbook.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/00-proxmox-host/runbook.md#L174) — **Line 174:** `PostgreSQL 17.12`
+    - [projects/00-proxmox-host/troubleshooting-and-post-mortem.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/00-proxmox-host/troubleshooting-and-post-mortem.md#L30) — **Line 30:** `PostgreSQL 17.12`
+    - [projects/12-central-database-service/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/12-central-database-service/README.md#L32) — **Line 32:** `PostgreSQL 17.12 Multi-Tenant`
+- **Resolution Note:** Update `projects/02-per-zone-nginx-proxies/README.md` line 145 to PostgreSQL 17.12.
 
 ---
 
-## Topic 6: Pi-hole v6 FTL Reload CLI Command Compatibility (`pihole restartdns reload` / `pihole reloaddns` vs `systemctl restart pihole-FTL`)
+## Topic 5: RFC 3442 DHCP Option 121 / 249 Syntax (Missing Default Gateway `0.0.0.0/0`)
 
-### Description
-In Pi-hole v6, the legacy CLI parameter `reload` was removed from the FTL engine. In `projects/14-mermaid-diagram-server/README.md`, an engineering incident is documented showing that executing `pihole-FTL reload` throws an error (`pihole-FTL: invalid option -- 'reload'`). Despite this recorded lesson, the automated pyinfra orchestration task `iac/tasks/pihole_oob.py` and the Pi-hole operational runbook continue to execute outdated commands (`pihole restartdns reload` and `pihole reloaddns`).
-
-### Affected Files and Line Numbers
-
-1. **`projects/14-mermaid-diagram-server/README.md`**
-   - **Lines 105–109:**
-     > `#### 1. Failure: Pi-hole v6 FTL Reload Command Removed`  
-     > `- Symptoms: Adding the DNS mapping address=/mermaid.snowfox.live/10.10.10.10 to /etc/dnsmasq.d/05-custom-snowfox.conf and executing pihole-FTL reload failed with: pihole-FTL: invalid option -- 'reload'.`  
-     > `- Root Cause: Pi-hole v6 removed the reload CLI parameter.`  
-     > `- Engineering Solution: Used systemctl restart pihole-FTL inside LXC 205, which atomically reloaded the custom dnsmasq drop-ins.`
-
-2. **`projects/13-personal-url-shortener/README.md`**
-   - **Line 316:**
-     > `Restarted pihole-FTL.service to flush Pi-hole v6's in-memory query cache (pihole reloaddns only flushes blocklists)...`
-
-3. **`iac/tasks/pihole_oob.py`**
-   - **Line 31:**
-     > `"pihole restartdns reload",`  
-     *(Invalid syntax under Pi-hole v6 FTL engine).*
-
-4. **`projects/07-pihole-dns-sinkhole/runbook.md`**
-   - **Line 39:**
-     > `ssh proxmox "pct exec 205 -- /usr/local/bin/pihole reloaddns"`
-   - **Line 85:**
-     > `\" && pct exec 205 -- /usr/local/bin/pihole reloaddns"`
-
-### Resolution / Source of Truth
-Under Pi-hole v6, `systemctl restart pihole-FTL` is the reliable method to flush query caches and re-parse `/etc/pihole/custom.list` and `/etc/dnsmasq.d/*.conf`. Line 31 of `iac/tasks/pihole_oob.py` must be replaced with `systemctl restart pihole-FTL`.
+- **Description:** In `projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md`, the procedural setup instructions instruct the user to execute `uci add_list dhcp.lan.dhcp_option='121,10.0.0.0/8,192.168.1.129'`. This directly contradicts `knowledge/mistakes-to-avoid.md`, `knowledge/architecture-decisions.md` (ADR-008), and the summary table at the end of `split-horizon-dns-guide.md` itself. Omitting `0.0.0.0/0,192.168.1.1` causes DHCP clients conforming to RFC 3442 to discard DHCP Option 3 and drop their default route, severing internet connectivity.
+- **Files & Line Numbers:**
+  - *Incorrect / Dangerous Command in Runbook:*
+    - [projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md#L112-L113):
+      - **Lines 112-113:**
+        ```bash
+        uci add_list dhcp.lan.dhcp_option='121,10.0.0.0/8,192.168.1.129'
+        uci add_list dhcp.lan.dhcp_option='249,10.0.0.0/8,192.168.1.129'
+        ```
+  - *Correct Implementations & Documented Hazard:*
+    - [projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md#L295):
+      - **Line 295:** `| **2** | **RFC 3442 Option 121 cleared default gateway** | RFC 3442 mandates DHCP clients ignore Option 3 (gateway) when Option 121 is sent. | Included 0.0.0.0/0,192.168.1.1 in Option 121 alongside 10.0.0.0/8,192.168.1.129. | 🟢 Solved |`
+    - [knowledge/mistakes-to-avoid.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/mistakes-to-avoid.md#L17-L19):
+      - **Lines 17-19:** `#### ❌ Pushing DHCP Option 121 without Explicit Default Route (0.0.0.0/0) ... Problem: RFC 3442 mandates that when DHCP Option 121 is provided, clients delete their default gateway (0.0.0.0/0 via 192.168.1.1), completely dropping all general internet connectivity. Fix: Always bundle the default gateway into Option 121: 121,0.0.0.0/0,192.168.1.1,10.0.0.0/8,192.168.1.129`
+    - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L554-L555):
+      - **Lines 554-555:**
+        ```uci
+        uci set dhcp.lan.dhcp_option='121,0.0.0.0/0,192.168.1.1,10.0.0.0/8,192.168.1.129'
+        uci add_list dhcp.lan.dhcp_option='249,0.0.0.0/0,192.168.1.1,10.0.0.0/8,192.168.1.129'
+        ```
+- **Resolution Note:** Correct lines 112-113 of `projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md` to bundle `0.0.0.0/0,192.168.1.1`.
 
 ---
 
-## Topic 7: Missing Authoritative Unicast DNS (`.lab`) Mappings in `iac/tasks/pihole_oob.py` & `ADR-007`
+## Topic 6: Reverse Proxy Container Base OS Template (Debian 12 Bookworm vs Debian 13 Trixie)
 
-### Description
-`inventory.md` establishes the authoritative `.lab` Unicast DNS registry per ADR-007, including mappings for the Personal Short Link Manager (`short.internal.lab` at `10.10.10.35`) and the Mermaid Diagram Server (`mermaid.lab` at `10.10.10.26`). However, the pyinfra automation task responsible for deploying `/etc/pihole/custom.list` (`iac/tasks/pihole_oob.py`) omits both services, and the ADR-007 document omits `short.internal.lab`.
-
-### Affected Files and Line Numbers
-
-1. **`inventory.md`**
-   - **Line 112:**
-     > `| **Short Link Manager** | 10.10.10.35 | short.internal.lab | vmbr1 (Safe Internal) | Private 2-Page Shortener Web UI (:8080) |`
-   - **Line 113:**
-     > `| **Mermaid Diagram Server** | 10.10.10.26 | mermaid.lab | vmbr1 (Safe Internal) | Live Editor & Diagram Renderer (:80) |`
-
-2. **`iac/tasks/pihole_oob.py`**
-   - **Lines 9–25 (`CUSTOM_HOSTS`):**
-     > ```python
-     > CUSTOM_HOSTS = """# Central Homelab .lab Domain Mapping (ADR-007)
-     > 192.168.1.1 router.lab
-     > 192.168.1.2 proxmox.lab
-     > 192.168.1.130 wan.lab wan-controller.lab
-     > 192.168.1.135 pihole.lab
-     > 192.168.1.197 workstation.lab rubait.lab
-     > 192.168.1.129 vm-router.lab
-     > 10.20.20.10 ingress.lab
-     > 10.20.20.11 vaultwarden.lab
-     > 10.70.70.10 db.lab
-     > 10.70.70.11 dbbackup.lab
-     > 10.10.10.10 internal.lab
-     > 10.10.10.15 gitea.lab
-     > 10.10.10.25 n8n.lab
-     > 10.30.30.2 mqtt.lab
-     > 10.30.30.5 ha.lab
-     > """
-     > ```
-     *(Missing `10.10.10.35 short.internal.lab` and `10.10.10.26 mermaid.lab`).*
-
-3. **`knowledge/architecture-decisions.md` (ADR-007)**
-   - **Lines 390–410:**
-     The DNS mapping table includes `Mermaid Diagram Server` (`10.10.10.26` on line 406), but completely omits `Short Link Manager` (`10.10.10.35` / `short.internal.lab`).
-
-### Resolution / Source of Truth
-`inventory.md` lines 112–113 contain the complete, authoritative record set. `iac/tasks/pihole_oob.py` must have `10.10.10.35 short.internal.lab` and `10.10.10.26 mermaid.lab` added to `CUSTOM_HOSTS`, and ADR-007's table must include `10.10.10.35 short.internal.lab`.
+- **Description:** An internal contradiction exists within `projects/02-per-zone-nginx-proxies/README.md`. Line 51 specifies the OS template as `Debian 12 (Bookworm) standard amd64`. However, lines 183 and 185 of that same document, as well as `inventory.md`, `projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md`, and `knowledge/resource-planning-and-limits.md`, specify that both LXC 201 (`nginx-safe`) and LXC 202 (`nginx-public`) are deployed as Debian 13 (Trixie) to match the host hypervisor ABI and maximize kernel page sharing (KSM).
+- **Files & Line Numbers:**
+  - *Specifying Debian 12:*
+    - [projects/02-per-zone-nginx-proxies/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/README.md#L51) — **Line 51:** `- **OS Template:** Debian 12 (Bookworm) standard amd64`
+  - *Specifying Debian 13:*
+    - [projects/02-per-zone-nginx-proxies/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/README.md#L183) — **Line 183:** `- [x] **Deploy nginx-public (LXC 202):** Debian 13 on vmbr2 (10.20.20.10)...`
+    - [projects/02-per-zone-nginx-proxies/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/README.md#L185) — **Line 185:** `- [x] **Deploy nginx-safe Container:** Launched Debian 13 LXC 201 on vmbr1 (10.10.10.10)...`
+    - [projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md#L80) — **Line 80:** `# Create Debian 13 LXC 201 attached to vmbr1 (Safe Internal)`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L18-L19) — **Lines 18-19:** `Debian 13 LXC (Proxmox LXC 201)` and `Debian 13 LXC (Proxmox LXC 202)`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L157) — **Line 157:** `Debian 13 LXC`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L160) — **Line 160:** `Debian 13 LXC`
+    - [projects/03-vaultwarden-service/migration-plan.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/migration-plan.md#L41) — **Line 41:** `- ✅ Provisioned Debian 13 LXC 202 on vmbr2 (10.20.20.10/24).`
+- **Resolution Note:** Update `projects/02-per-zone-nginx-proxies/README.md` line 51 to state Debian 13 (Trixie).
 
 ---
 
-## Topic 8: Web Framework Architecture for Internal Management UIs (`Python/Flask` vs Standard Library `http.server`)
+## Topic 7: Proxmox Host Hardware Identity, WoL S5 State & Router RTC Battery Assumptions
 
-### Description
-In `README.md`, both the Out-of-Band WAN Controller (LXC 200) and the Short Link Manager (LXC 225) are described in the Mermaid architecture diagram as `Python/Flask Web UI`. In reality, both applications were specifically engineered with zero third-party pip dependencies using Python's built-in `http.server` and `socketserver` modules.
-
-### Affected Files and Line Numbers
-
-1. **`README.md`**
-   - **Line 89:**
-     > `WAN_Controller["🟢 LXC 200: wan-controller<br/>192.168.1.130:80 (Python/Flask Web UI)<br/>Mode 1 / Mode 2 / Mode 3 Switching"]`
-   - **Line 123:**
-     > `ShortManager["🟢 LXC 225: short-manager<br/>10.10.10.35:8080 (Python/Flask Web UI)<br/>https://short-admin.snowfox.live<br/>(Terraform Managed)"]`
-
-2. **`projects/01-dual-openwrt-routing/wan-controller/app.py`**
-   - **Line 1:**
-     > `import http.server, socketserver, json, subprocess, urllib.parse, datetime, sys`  
-     *(Uses standard library `http.server`, not Flask).*
-
-3. **`projects/13-personal-url-shortener/manager/app.py`**
-   - **Lines 4 & 11:**
-     > `Zero external pip dependencies: Runs entirely using standard library Python 3.`  
-     > `import http.server`  
-     > `import socketserver`  
-     *(Explicitly documents zero external pip dependencies and uses standard library `http.server`).*
-
-### Resolution / Source of Truth
-The actual implementations in `wan-controller/app.py` and `manager/app.py` are pure standard-library HTTP servers. `README.md` lines 89 and 123 should be updated from `(Python/Flask Web UI)` to `(Python 3 Native HTTP Server)`.
+- **Description:** Multiple inconsistencies exist regarding host hardware models, CPU specs, and RTC wake assumptions:
+  1. **Hardware Model / CPU:** `knowledge/resource-planning-and-limits.md` calls the machine a "ThinkPad T430 / L430" with CPU "i5-3210M @ 2.50GHz (2 Cores, 4 Threads)". `iac/inventory.py` lists it as "ThinkPad T430". Meanwhile, `inventory.md` line 12 and `projects/00-proxmox-host/runbook.md` line 3 describe it generally as "ThinkPad Laptop (Intel i5 3rd Gen)".
+  2. **Router RTC Battery Assumption:** In `projects/00-proxmox-host/runbook.md` line 144, it states: *"The physical Archer C6 router has a battery-backed or persistent cron triggering /usr/bin/wake-proxmox at 07:00 AM daily."* However, `projects/01-dual-openwrt-routing/runbook.md` line 18 and `knowledge/mistakes-to-avoid.md` line 82 explicitly state: *"Embedded consumer routers lack battery-backed hardware RTCs. When booting, OpenWrt restores time from the newest file in /etc via sysfixtime..."*
+- **Files & Line Numbers:**
+  - [knowledge/resource-planning-and-limits.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/resource-planning-and-limits.md#L3-L5):
+    - **Line 3:** `> **Hardware Node:** ThinkPad T430 / L430 (192.168.1.2)`
+    - **Line 5:** `> **Compute Specs:** Intel(R) Core(TM) i5-3210M @ 2.50GHz (2 Cores, 4 Threads)`
+  - [iac/inventory.py](file:///home/test/Documents/Obsidian%20Vault/lab/iac/inventory.py#L7):
+    - **Line 7:** `# Physical Hypervisor Host (ThinkPad T430 / Debian 13 PVE 9.2)`
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L12):
+    - **Line 12:** `| **Proxmox Host** | Hypervisor Server | ThinkPad Laptop (Intel i5 3rd Gen) | ssh proxmox (192.168.1.2) |`
+  - [projects/00-proxmox-host/runbook.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/00-proxmox-host/runbook.md#L3):
+    - **Line 3:** `> **Target Node:** ThinkPad Laptop (Intel Core i5 3rd Gen)`
+  - [projects/00-proxmox-host/runbook.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/00-proxmox-host/runbook.md#L144):
+    - **Line 144:** `The physical Archer C6 router has a battery-backed or persistent cron triggering /usr/bin/wake-proxmox...`
+  - [projects/01-dual-openwrt-routing/runbook.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/01-dual-openwrt-routing/runbook.md#L18):
+    - **Line 18:** `Embedded consumer routers lack battery-backed hardware RTCs.`
+  - [knowledge/mistakes-to-avoid.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/mistakes-to-avoid.md#L82):
+    - **Line 82:** `Embedded consumer routers lack real-time clock (RTC) batteries.`
+- **Resolution Note:** Clarify host model across documents and remove the incorrect "battery-backed" claim in `projects/00-proxmox-host/runbook.md` line 144.
 
 ---
 
-## Topic 9: Nightly Hypervisor Shutdown Uptime Guard Claim vs Script Implementation
+## Topic 8: SSH Client Config Reference for Proxmox Host (`Host proxmox` vs Literal IP `192.168.1.2`)
 
-### Description
-`knowledge/common-troubles.md` documents an operational troubleshooting scenario regarding a boot loop during the midnight shutdown window (`00:00`–`00:15`). It asserts that `power-manager.sh` contains an uptime guard check preventing shutdown if the system has been booted for less than 15 minutes. However, examining `projects/00-proxmox-host/scripts/power-manager.sh` reveals that no such uptime guard exists in the code.
-
-### Affected Files and Line Numbers
-
-1. **`knowledge/common-troubles.md`**
-   - **Lines 165–170:**
-     > `2. In power-manager.sh, an uptime guard ensures the machine will not trigger auto-shutdown if it has been booted for less than 15 minutes:`  
-     > `logger -t power-manager "Boot grace period active (${UPTIME_MINS}m < 15m); skipping scheduled shutdown."`
-
-2. **`projects/00-proxmox-host/scripts/power-manager.sh`**
-   - **Lines 27–41:**
-     > ```bash
-     > CURRENT_HOUR=$(date +%H)
-     > CURRENT_MIN=$(date +%M)
-     > 
-     > if [ "$CURRENT_HOUR" -eq 0 ] && [ "$CURRENT_MIN" -le 15 ]; then
-     >     if [ -f "$SHUTDOWN_FLAG" ]; then
-     >         # Already scheduled in this cycle, exit idempotently
-     >         exit 0
-     >     fi
-     >     touch "$SHUTDOWN_FLAG"
-     > ```
-     *(There is no uptime calculation or logging guard in the script).*
-
-### Resolution / Source of Truth
-The script `projects/00-proxmox-host/scripts/power-manager.sh` lacks the documented uptime guard. Either the script should be patched to include the 15-minute boot grace period check, or `knowledge/common-troubles.md` should be corrected to indicate that manual cancellation (`shutdown -c && rm -f /run/nologin`) is required.
+- **Description:** In `projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md` line 299, a post-mortem issue documents that automated Terraform JumpHost SSH connections prompted interactively for passwords because `~/.ssh/config` only matched `Host proxmox` and not the literal IP `192.168.1.2`. The resolution was recorded as updating `~/.ssh/config` to match both alias and IP. However, the canonical `~/.ssh/config` reference block in `inventory.md` lines 177-183 was never updated and still lists only `Host proxmox`.
+- **Files & Line Numbers:**
+  - [projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md#L299):
+    - **Line 299:** `| **6** | **Terraform JumpHost SSH authentication prompt** | ~/.ssh/config matched Host proxmox but not literal IP 192.168.1.2. | Updated ~/.ssh/config to match both alias and IP with id_rsa_gemini_codeberg. | 🟢 Solved |`
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L177-L183):
+    - **Lines 177-183:**
+      ```sshconfig
+      Host proxmox
+          HostName 192.168.1.2
+          User root
+          Port 22
+          IdentityFile ~/.ssh/id_rsa_gemini_codeberg
+      ```
+- **Resolution Note:** Update `inventory.md` line 178 to `Host proxmox 192.168.1.2`.
 
 ---
 
-## Topic 10: Redundant Midnight Execution Rule in `power-manager.cron`
+## Topic 9: Pi-hole v6 FTL Web Admin Interface & Reverse Proxy Target Path (`/admin/` vs `:80`)
 
-### Description
-The cron configuration file `projects/00-proxmox-host/services/power-manager.cron` defines two cron expressions. Because `*/2 * * * *` executes every two minutes starting at minute 0 (0, 2, 4, ...), it already triggers at `00:00:00`. The explicit line `0 0 * * *` causes redundant double-invocation at midnight.
-
-### Affected Files and Line Numbers
-
-1. **`projects/00-proxmox-host/services/power-manager.cron`**
-   - **Lines 2 & 4:**
-     > ```cron
-     > # Check battery every 2 minutes
-     > */2 * * * * root /usr/local/bin/power-manager.sh
-     > # Trigger midnight shutdown check at 00:00 sharp
-     > 0 0 * * * root /usr/local/bin/power-manager.sh
-     > ```
-
-2. **`projects/00-proxmox-host/runbook.md`**
-   - **Line 67:**
-     > `Managed by /usr/local/bin/power-manager.sh and /etc/cron.d/power-manager (tracked in repo under [scripts/power-manager.sh](scripts/power-manager.sh) and [services/power-manager.cron](services/power-manager.cron)).`
-
-### Resolution / Source of Truth
-Line 4 of `power-manager.cron` (`0 0 * * * root ...`) is redundant and should be removed.
+- **Description:** In Pi-hole v6, `pihole-FTL` embeds its own web server listening directly on port 80. As resolved in `knowledge/common-troubles.md`, `problems to fix.md`, and `projects/02-per-zone-nginx-proxies/nginx-safe.conf`, proxying to `http://192.168.1.135:80/admin/` causes API requests to fail with `400 Bad Request`. The correct proxy target is `http://192.168.1.135:80`. However, `knowledge/architecture-decisions.md` line 516 still lists the old proxy target `http://192.168.1.135:80/admin/`. Furthermore, `inventory.md` line 16, `projects/00-proxmox-host/runbook.md` line 212, and `projects/07-pihole-dns-sinkhole/README.md` line 7 still instruct users to navigate to `http://192.168.1.135/admin`.
+- **Files & Line Numbers:**
+  - *Outdated Target Paths / URLs:*
+    - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L516) — **Line 516:** `| **Pi-hole OOB** | https://pihole.snowfox.live | http://192.168.1.135:80/admin/ | vmbr0 (Physical LAN) | 🟢 200 OK (TLS 1.3) |`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L16) — **Line 16:** `Web UI: http://192.168.1.135/admin`
+    - [projects/00-proxmox-host/runbook.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/00-proxmox-host/runbook.md#L212) — **Line 212:** `- **Web Admin Interface:** http://192.168.1.135/admin`
+    - [projects/07-pihole-dns-sinkhole/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/07-pihole-dns-sinkhole/README.md#L7) — **Line 7:** `> **Web Admin Interface:** http://192.168.1.135/admin`
+  - *Resolved Architecture & Configuration:*
+    - [knowledge/common-troubles.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/common-troubles.md#L73-L93) — **Lines 73-93:** `An Nginx reverse proxy configured with location / { proxy_pass http://192.168.1.135:80/admin/; } rewritten /api/* into /admin/api/*, which pihole-FTL explicitly rejects. Fix: proxy_pass http://192.168.1.135:80;`
+    - [problems to fix.md](file:///home/test/Documents/Obsidian%20Vault/lab/problems%20to%20fix.md#L112) — **Line 112:** `| 🔴 **P1** | Fix Pi-hole v6 FTL Web Server & API routing | projects/02-per-zone-nginx-proxies/nginx-safe.conf | Fix 400 Bad Request on Pi-hole v6 /api/ endpoints | 🟢 **Fixed & Deployed** |`
+    - [projects/02-per-zone-nginx-proxies/nginx-safe.conf](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/nginx-safe.conf#L120-L134) — **Lines 120-134:** `location = / { return 301 https://$host/admin/; } location / { proxy_pass http://192.168.1.135:80; ... }`
+- **Resolution Note:** Update line 516 of `knowledge/architecture-decisions.md` to `http://192.168.1.135:80`, and update inventory/runbook URLs to `https://pihole.snowfox.live` or `http://192.168.1.135:80/admin/`.
 
 ---
 
-## Topic 11: Proxmox Host VM & LXC Startup Sequencing Table Omissions
+## Topic 10: Pi-hole Gravity Blocklist Blocked Domain Counts (40k vs 148,038 vs 152k)
 
-### Description
-In both `projects/00-proxmox-host/runbook.md` and `projects/00-proxmox-host/troubleshooting-and-post-mortem.md`, the Proxmox startup sequencing priority table (`order=X,up=Y`) only catalogs 6 guest workloads (VM 100, LXC 210, LXC 220, LXC 202, LXC 205, LXC 200). Multiple live production containers are omitted.
-
-### Affected Files and Line Numbers
-
-1. **`projects/00-proxmox-host/runbook.md`**
-   - **Lines 172–179:**
-     > ```text
-     > | Order | Guest ID | Hostname | Type | Delay (up) | Role & Dependency Rationale |
-     > | 1 | 100 | openwrt | VM | 15s | Core Virtual Router |
-     > | 2 | 210 | db-central | LXC | 10s | Central Database Tier |
-     > | 3 | 220 | vaultwarden | LXC | 5s | Core Application |
-     > | 4 | 202 | nginx-public | LXC | 5s | Public Ingress |
-     > | 5 | 205 | pihole-oob | LXC | 0s | DNS Sinkhole |
-     > | 6 | 200 | wan-controller| LXC | 0s | Management Scripts |
-     > ```
-
-2. **`projects/00-proxmox-host/troubleshooting-and-post-mortem.md`**
-   - **Lines 27–35:**
-     Contains the exact same 6-row table, omitting the remaining active fleet.
-
-3. **`inventory.md`**
-   - **Lines 18, 22, 23, 24, 157, 159, 160, 161:**
-     Establishes that the following are actively deployed in production:
-     - `LXC 201`: `nginx-safe` (`10.10.10.10`)
-     - `LXC 225`: `short-manager` (`10.10.10.35`)
-     - `LXC 240`: `n8n` (`10.10.10.25`)
-     - `LXC 245`: `mermaid` (`10.10.10.26`)
-
-### Resolution / Source of Truth
-The startup sequencing tables in `00-proxmox-host/runbook.md` and `troubleshooting-and-post-mortem.md` should be updated to include LXC 201 (Order 4 or 5, alongside `nginx-public`), LXC 225, LXC 240, and LXC 245 (Order 4, dependent on `db-central` and `openwrt`).
+- **Description:** Documents present divergent numbers for domains blocked by Pi-hole: ~40,000+ domains (referring to Adlist 1 alone), 148,038 unique domains (Adlist 1 + Adlist 2 unified count), and 152k domains (in inventory).
+- **Files & Line Numbers:**
+  - [projects/07-pihole-dns-sinkhole/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/07-pihole-dns-sinkhole/README.md#L127) — **Line 127:** `- **Domains Blocked:** ~40,000+ domains.`
+  - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L256) — **Line 256:** `totaling 148,038 unique blocked domains.`
+  - [knowledge/troubleshooting-playbook.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/troubleshooting-playbook.md#L96) — **Line 96:** `sqlite3 /etc/pihole/gravity.db 'SELECT count(*) FROM gravity;' (should be ~148,000+ domains).`
+  - [projects/00-proxmox-host/runbook.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/00-proxmox-host/runbook.md#L219) — **Line 219:** `Adult, pornographic, and explicit domains (148,038 unique domains).`
+  - [projects/07-pihole-dns-sinkhole/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/07-pihole-dns-sinkhole/README.md#L79) — **Line 79:** `StevenBlack Ad + Adult Filter (148k domains)`
+  - [projects/07-pihole-dns-sinkhole/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/07-pihole-dns-sinkhole/README.md#L130) — **Line 130:** `- **Unique Domains in Gravity:** **148,038 unique blocked domains**.`
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L154) — **Line 154:** `Pi-hole v6.5, StevenBlack adult & ad blocklists (152k domains)`
+- **Resolution Note:** Standardize gravity count documentation: clarify that Adlist 1 alone provides ~40k domains, while the combined gravity database totals ~148k–152k domains depending on upstream list updates.
 
 ---
 
-## Topic 12: Fleet Capacity Planning Matrix Omissions & Outdated Service Inclusion
+## Topic 11: Local Domain Naming Inconsistencies (`.lab` vs `*.snowfox.live` vs `.lan` & Missing DNS Mappings)
 
-### Description
-In `knowledge/resource-planning-and-limits.md`, the capacity budget table for the 8GB RAM ThinkPad host contains discrepancies. It omits three live containers, while continuing to allocate RAM to Headscale (which was decoupled and deferred).
-
-### Affected Files and Line Numbers
-
-1. **`knowledge/resource-planning-and-limits.md`**
-   - **Lines 50–65 (Capacity Planning & Budget Matrix):**
-     - **Missing Live Containers:**
-       - `LXC 201` (`nginx-safe`): 512 MiB assigned / ~35 MiB resident
-       - `LXC 202` (`nginx-public`): 512 MiB assigned / ~40 MiB resident
-       - `LXC 225` (`short-manager`): 512 MiB assigned / ~25 MiB resident
-     - **Line 55 (Outdated Deferred Service):**
-       > `| **Headscale (Deferred)** | LXC | 1 vCPU | 512 MiB | ~60 MiB | Undecided / Separated |`
-
-2. **`knowledge/ingress-service-classification.md`**
-   - **Lines 51–55:**
-     > `## 🔄 Headscale Migration Status (Deferred & Separated)`  
-     > `- Separated from Public Bridge (vmbr2): Headscale has been completely decoupled and removed from the active Public Ingress bridge (vmbr2) scope. Vaultwarden is currently the sole active service in the public ingress tier.`
-
-3. **`problems to fix.md`**
-   - **Lines 67–74:**
-     Correctly inventories the actual memory limits for all containers, including LXC 201, 202, and 225.
-
-### Resolution / Source of Truth
-`knowledge/resource-planning-and-limits.md` should be revised to add LXC 201, 202, and 225 to the table and remove the separate line for Headscale.
+- **Description:** Multiple naming inconsistencies exist across the `.lab` internal hierarchy, legacy `.lan` references, and `*.snowfox.live` Split-Horizon DNS:
+  1. **Database FQDN:** In `knowledge/internal-pki-end-to-end-encryption.md` line 58, the subject name is `DNS:postgres.lab`. However, in `inventory.md` line 111, `knowledge/architecture-decisions.md` line 401, and `iac/inventory.py` line 76, the canonical FQDN is `db.lab`.
+  2. **Mermaid Internal Hostname:** In `projects/14-mermaid-diagram-server/README.md` line 51, the hostname is defined as `mermaid (mermaid.internal.lab)`. In contrast, line 6 of the same file, `inventory.md` line 119, and `iac/inventory.py` line 136 specify `mermaid.lab`.
+  3. **Workstation Domain:** In `projects/10-workstation-av-edr-stack/README.md` line 43, the webhook URL uses `https://pc.lan:5678/webhook/scan` (using legacy `.lan`), whereas `inventory.md` line 107 and `knowledge/architecture-decisions.md` line 397 specify `workstation.lab` / `rubait.lab`.
+  4. **Short Link Admin URL:** In `projects/13-personal-url-shortener/README.md` line 153, it directs users to unencrypted `http://short.internal.lab`, whereas production Split-Horizon TLS standardizes on `https://short-admin.snowfox.live`.
+  5. **Missing `mermaid.snowfox.live` in Split DNS Guide:** In `projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md` lines 185-192, `mermaid.snowfox.live` is completely missing from the list of OpenWrt dnsmasq static address additions, even though it is live on LXC 245 and documented in `knowledge/architecture-decisions.md` line 694 and `projects/14-mermaid-diagram-server/README.md` line 91.
+- **Files & Line Numbers:**
+  - [knowledge/internal-pki-end-to-end-encryption.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/internal-pki-end-to-end-encryption.md#L58) — **Line 58:** `Subject: CN=10.70.70.10, DNS:postgres.lab`
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L111) — **Line 111:** `db.lab`
+  - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L401) — **Line 401:** `db.lab`
+  - [iac/inventory.py](file:///home/test/Documents/Obsidian%20Vault/lab/iac/inventory.py#L76) — **Line 76:** `"hostname": "db.lab"`
+  - [projects/14-mermaid-diagram-server/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/14-mermaid-diagram-server/README.md#L51) — **Line 51:** `| **Hostname** | mermaid (mermaid.internal.lab) |`
+  - [projects/14-mermaid-diagram-server/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/14-mermaid-diagram-server/README.md#L6) — **Line 6:** `Domain: https://mermaid.snowfox.live (mermaid.lab)`
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L119) — **Line 119:** `mermaid.lab`
+  - [projects/10-workstation-av-edr-stack/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/10-workstation-av-edr-stack/README.md#L43) — **Line 43:** `POST https://pc.lan:5678/webhook/scan`
+  - [projects/13-personal-url-shortener/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/13-personal-url-shortener/README.md#L153) — **Line 153:** `http://short.internal.lab`
+  - [projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/split-horizon-dns-guide.md#L185-L192) — **Lines 185-192:** (Missing `uci add_list dhcp.@dnsmasq[0].address='/mermaid.snowfox.live/10.10.10.10'`)
+  - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L694) — **Line 694:** `Added authoritative DNS entries for n8n.snowfox.live and mermaid.snowfox.live pointing to 10.10.10.10...`
+- **Resolution Note:** Standardize `db.lab` and `mermaid.lab`, update Project 10's webhook URL to `https://workstation.lab:5678` or `192.168.1.197`, and append `mermaid.snowfox.live` to `split-horizon-dns-guide.md`.
 
 ---
 
-## Topic 13: Live Public DNS Records Manifest Omissions in `inventory.md`
+## Topic 12: OpenWrt VM WAN Interface Mapping & Routing Metrics (Prototype `eth4` vs Final `eth6` / `eth4`)
 
-### Description
-`inventory.md` lists current live Cloudflare DNS records under its "Accounts, Identity & Web Assets" section, but only mentions `vault.snowfox.live`, claiming that all other services return `NXDOMAIN`. This contradicts Terraform configurations and project documentation showing that `short.snowfox.live` is an active, public, proxied DNS `A` record.
-
-### Affected Files and Line Numbers
-
-1. **`inventory.md`**
-   - **Lines 50–52:**
-     > `- **Current Live DNS Records:**`  
-     > `  - vault.snowfox.live (CNAME -> 6f2301e3-8ebb-4ffc-b8bc-b7dedd3cfe06.cfargotunnel.com, Proxied via Cloudflare Tunnel)`  
-     > `  - All private homelab services (pve, router, wan, pihole, short-admin, gitea, etc.) return NXDOMAIN on public Cloudflare DNS per Split-Horizon architecture.`
-
-2. **`iac/terraform/cloudflare/main.tf`**
-   - **Lines 47–54:**
-     > ```terraform
-     > resource "cloudflare_record" "short_domain" {
-     >   zone_id = var.cloudflare_zone_id
-     >   name    = "short"
-     >   type    = "A"
-     >   content = "192.0.2.1" # Standard Cloudflare Worker dummy target (RFC 5737)
-     >   proxied = true
-     >   comment = "Personal URL Shortener Edge Worker (Terraform Managed)"
-     > }
-     > ```
-
-3. **`projects/13-personal-url-shortener/README.md`**
-   - **Lines 6 & 111:**
-     > `> Target Public Domain: https://short.snowfox.live/abcdxyz`  
-     > `curl -I https://short.snowfox.live/test-link -> HTTP/2 302 Found`
-
-4. **`README.md`**
-   - **Line 59:**
-     > `CF_Pages["simplearch.snowfox.live<br/>Cloudflare Pages"]`
-
-5. **`projects/15-miuroutine-automation/README.md`**
-   - **Line 5:**
-     > `> Target Subdomain: routine.snowfox.live`
-
-### Resolution / Source of Truth
-`inventory.md` line 50 should list `short.snowfox.live` (proxied Worker `A` record `192.0.2.1`), `simplearch.snowfox.live` (Pages), and `routine.snowfox.live` alongside `vault.snowfox.live`.
+- **Description:** Early experiment `projects/01-dual-openwrt-routing/experiments/001-failover-wan.md` configured `wan_fiber` on `eth4` with metric `10`. Under the finalized architecture established in ADR-004, `inventory.md`, and hypervisor network mappings, `eth4` (connected to `vmbr100` / VLAN 100 trunk) is dedicated to `wan_vlan` with metric `10`, while `eth6` (USB adapter `usb0`) is assigned to `wan_fiber` with secondary standby metric `15`.
+- **Files & Line Numbers:**
+  - *Outdated Prototype Config:*
+    - [projects/01-dual-openwrt-routing/experiments/001-failover-wan.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/01-dual-openwrt-routing/experiments/001-failover-wan.md#L48-L51):
+      - **Lines 48-51:**
+        ```uci
+        set network.wan_fiber=interface
+        set network.wan_fiber.device='eth4'
+        set network.wan_fiber.proto='pppoe'
+        set network.wan_fiber.metric='10'
+        ```
+  - *Finalized Architecture Records:*
+    - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L30-L31) — **Lines 30-31:** `Both wan_fiber (USB swing WAN) and wan_vlan (802.1Q trunk WAN) were assigned identical metric 10, causing routing race conditions...`
+    - [knowledge/architecture-decisions.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/architecture-decisions.md#L52-L53) — **Lines 52-53:** `network.wan_vlan.metric='10' (Primary inter-router trunk WAN dialer)` and `network.wan_fiber.metric='15' (Secondary USB swing WAN dialer)`
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L221-L223) — **Lines 221-223:** `net4 (virtio) | vmbr100 | eth4 (wan_vlan) | Metric 10` and `usb0 (CDC Ether) | Direct Guest USB | eth6 (wan_fiber) | Dynamic PPPoE`
+- **Resolution Note:** Add a historical banner to `001-failover-wan.md` indicating that `eth4` was subsequently reassigned to `wan_vlan` per ADR-004.
 
 ---
 
-## Topic 14: Telegram Bot Architectural Target: Router-Native vs Proxmox/n8n Offloading
+## Topic 13: Centralized Telegram Bot Hub Architecture & Network Zone Placement
 
-### Description
-In `problems to fix.md`, an architectural decision is documented to prevent router SPI flash exhaustion (only ~5.7MB free on the TP-Link Archer C6 v3) by offloading Telegram bot engines to Proxmox LXCs or n8n workflows (`🟢 Architecture Confirmed`). However, `projects/06-openwrt-telegram-bot/README.md` still designates the TP-Link Archer C6 as the target execution device and defines "Option B: Router-Native Poller" as the target for release.
-
-### Affected Files and Line Numbers
-
-1. **`problems to fix.md`**
-   - **Lines 90–95:**
-     > `### 3.3 Physical Router SPI Flash Space vs. Project 05 & 06`  
-     > `- Current State: The TP-Link Archer C6 v3 has only 16MB SPI flash memory, with ~5.7MB free.`  
-     > `- Risk: Building Project 05 (Simple Web UI) with uhttpd-mod-ubus, rpcd-mod-rpcsys, and Project 06 (Telegram bot poller) directly on the physical router could exhaust flash memory...`  
-     > `- Mitigation: Prototype and run the Telegram bot backend and complex web UIs on Proxmox LXCs or n8n workflows...`
-   - **Line 118:**
-     > `| 🟢 **P3** | Offload Bot Hub (Project 06/09) to Proxmox/n8n | projects/06-openwrt-telegram-bot/, projects/09-telegram-bot-hub/ | Conserve 16MB SPI flash on Archer C6 | 🟢 Architecture Confirmed |`
-
-2. **`projects/06-openwrt-telegram-bot/README.md`**
-   - **Line 4:**
-     > `> **Target Device:** TP-Link Archer C6 v3 (OpenWrt 25.12.6)`
-   - **Lines 45–48:**
-     > `### Option B: Router-Native Poller (Target for Release)`  
-     > `- Pure shell / ucode daemon running directly on OpenWrt using uclient-fetch in a long-polling loop against https://api.telegram.org/bot<token>/getUpdates.`
-
-3. **`projects/09-telegram-bot-hub/README.md`**
-   - **Lines 4–6:**
-     > `> Target Subnet: Management Bots Zone (vmbr6, 10.60.60.0/24) or Safe Internal Zone (vmbr1, 10.10.10.0/24)`
-
-### Resolution / Source of Truth
-The decision in `problems to fix.md` line 118 confirms that bot polling must be offloaded from the physical router to Proxmox/n8n. `projects/06-openwrt-telegram-bot/README.md` contains earlier prototype assumptions that conflict with the flash space constraint.
+- **Description:** Two contradictions exist regarding Project 09:
+  1. **Network Placement:** `knowledge/future-roadmap.md` line 103 assigns the bot hub to `Safe Internal / OOB (vmbr0)`. `knowledge/resource-planning-and-limits.md` line 59 places `Telegram Hub (LXC 250)` on `vmbr0 / vmbr1`. However, `projects/09-telegram-bot-hub/README.md` line 4 and `inventory.md` line 169 place the container on `vmbr6` (`Management Bots Zone`, `10.60.60.0/24`).
+  2. **Bot Registry Completeness:** While `projects/09-telegram-bot-hub/README.md` line 12 explicitly introduces Project 09 as governing all homelab bots and contrasts itself with Project 06 (`06-openwrt-telegram-bot`), the master bot registry table (lines 32-37) completely omits Project 06's bot account, token name, and bot ID.
+- **Files & Line Numbers:**
+  - [knowledge/future-roadmap.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/future-roadmap.md#L103) — **Line 103:** `| **Centralized Telegram Hub** | Debian 13 LXC | Safe Internal / OOB (vmbr0) | Low (09-telegram) |`
+  - [knowledge/resource-planning-and-limits.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/resource-planning-and-limits.md#L59) — **Line 59:** `| **Telegram Hub (LXC 250)** | LXC | 1 vCPU | 512 MiB | ~70 MiB | vmbr0 / vmbr1 |`
+  - [projects/09-telegram-bot-hub/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/09-telegram-bot-hub/README.md#L4) — **Line 4:** `> **Target Subnet:** Management Bots Zone (vmbr6, 10.60.60.0/24) or Safe Internal Zone (vmbr1, 10.10.10.0/24)`
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L169) — **Line 169:** `| **Management Bots (LXC)** | Proxmox LXC | 10.60.60.10 (vmbr6) | ⚪ Planned |`
+  - [projects/09-telegram-bot-hub/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/09-telegram-bot-hub/README.md#L32-L37) — **Lines 32-37:** (Table lists Project 10 `@archnotificationbot`, Project 15 `@miuroutinebot`, SMS Forwarder `@sms_forwarder_69_bot`, and Project 16 `@downloader96bot`, but omits Project 06's router bot).
+- **Resolution Note:** Standardize Project 09's placement in `vmbr6` and add Project 06's router bot to the master bot registry table.
 
 ---
 
-## Topic 15: Canonical FQDN Inconsistency for Internal Services (`*.internal.lab` vs `*.lab`)
+## Topic 14: Intrusion Prevention Architecture: CrowdSec Status (Rejected vs Active Mentions)
 
-### Description
-There is a naming convention mismatch between Terraform resource comments and the master DNS inventory for containers on `vmbr1`. Terraform definition files reference `n8n.internal.lab` and `mermaid.internal.lab`, whereas `inventory.md`, `ADR-007`, and `iac/inventory.py` establish their canonical `.lab` FQDNs as `n8n.lab` and `mermaid.lab`.
-
-### Affected Files and Line Numbers
-
-1. **`iac/terraform/proxmox/lxc-n8n.tf`**
-   - **Line 4:**
-     > `# IP: 10.10.10.25 / FQDN: n8n.internal.lab (n8n.snowfox.live)`
-
-2. **`iac/terraform/proxmox/lxc-mermaid.tf`**
-   - **Line 4:**
-     > `# IP: 10.10.10.26 / FQDN: mermaid.internal.lab (mermaid.snowfox.live)`
-
-3. **`inventory.md`**
-   - **Line 110:**
-     > `| **n8n Automation** | 10.10.10.25 | n8n.lab | vmbr1 (Safe Internal) | Event & Incident Automation Engine |`
-   - **Line 113:**
-     > `| **Mermaid Diagram Server** | 10.10.10.26 | mermaid.lab | vmbr1 (Safe Internal) | Live Editor & Diagram Renderer (:80) |`
-
-4. **`iac/inventory.py`**
-   - **Line 154:**
-     > `"hostname": "n8n.lab",`
-   - **Line 168:**
-     > `"hostname": "mermaid.lab",`
-
-5. **`knowledge/architecture-decisions.md` (ADR-007)**
-   - **Lines 405 & 406:**
-     > `| **n8n Workflow Automation** | 10.10.10.25 | n8n.lab | vmbr1 (Safe Internal) |`  
-     > `| **Mermaid Diagram Server** | 10.10.10.26 | mermaid.lab | vmbr1 (Safe Internal) |`
-
-### Resolution / Source of Truth
-The master standard established in ADR-007 and `inventory.md` uses `<service>.lab` (`n8n.lab`, `mermaid.lab`). The header comments in `lxc-n8n.tf` and `lxc-mermaid.tf` should be aligned to `<service>.lab`.
+- **Description:** `projects/02-per-zone-nginx-proxies/README.md` line 121 claims the security model utilizes *"Direct port forwarding through OpenWrt firewall with strict Fail2ban / CrowdSec IP banning."* This contradicts the dedicated intrusion prevention audit ([security-fail2ban-crowdsec-audit.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/security-fail2ban-crowdsec-audit.md)), which formally evaluated CrowdSec and rejected it due to high memory overhead (~80-120 MB RAM) and cloud account requirements, choosing native Fail2ban for Proxmox and Dropbear SSH key authentication for OpenWrt.
+- **Files & Line Numbers:**
+  - [projects/02-per-zone-nginx-proxies/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/README.md#L121):
+    - **Line 121:** `- **Access Model:** Direct port forwarding through OpenWrt firewall with strict Fail2ban / CrowdSec IP banning.`
+  - [knowledge/security-fail2ban-crowdsec-audit.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/security-fail2ban-crowdsec-audit.md#L18-L32):
+    - **Lines 18-32:** Formally evaluates CrowdSec and marks it as unsuitable for embedded OpenWrt and redundant on Proxmox, deploying native Fail2ban instead.
+  - [knowledge/security-fail2ban-proxmox.md](file:///home/test/Documents/Obsidian%20Vault/lab/knowledge/security-fail2ban-proxmox.md#L1-L49):
+    - **Lines 1-49:** Documents the active Fail2ban installation on Proxmox VE host (`proxmox` and `sshd` jails).
+- **Resolution Note:** Update `projects/02-per-zone-nginx-proxies/README.md` line 121 to remove references to CrowdSec and direct port forwarding.
 
 ---
 
-## Topic 16: Missing Virtual Host Blocks in `nginx-safe.conf` for Script-Advertised Domains (`photos` and `internal`)
+## Topic 15: Vaultwarden Database Migration Headcount vs Active Production State (127 vs 135 Ciphers, 2 vs 3 Users)
 
-### Description
-In `projects/02-per-zone-nginx-proxies/scripts/setup-split-dns-openwrt.sh`, the setup script defines a list of internal service subdomains to intercept and redirect to `nginx-safe` (`10.10.10.10`):
-`SERVICES="pve router wan pihole gitea n8n mermaid short-admin photos ha internal"`
-However, `projects/02-per-zone-nginx-proxies/nginx-safe.conf` contains no `server {}` configuration blocks for `photos.snowfox.live` or `internal.snowfox.live`. Any client resolving either domain and connecting to `10.10.10.10` hits the default catch-all server block (returning generic self-signed or error responses).
-
-### Affected Files and Line Numbers
-
-1. **`projects/02-per-zone-nginx-proxies/scripts/setup-split-dns-openwrt.sh`**
-   - **Line 29:**
-     > `SERVICES="pve router wan pihole gitea n8n mermaid short-admin photos ha internal"`
-
-2. **`projects/02-per-zone-nginx-proxies/nginx-safe.conf`**
-   - **Full file audit (Lines 1–252):**
-     Configures explicit virtual hosts for:
-     - `pve.snowfox.live` (lines 62–85)
-     - `router.snowfox.live` (lines 90–104)
-     - `wan.snowfox.live` (lines 109–122)
-     - `pihole.snowfox.live` (lines 127–146)
-     - `short-admin.snowfox.live` (lines 151–164)
-     - `gitea.snowfox.live` (lines 169–183)
-     - `n8n.snowfox.live` (lines 189–207)
-     - `ha.snowfox.live` (lines 212–230)
-     - `mermaid.snowfox.live` (lines 235–252)
-     *(Neither `photos.snowfox.live` nor `internal.snowfox.live` exists in the Nginx configuration).*
-
-### Resolution / Source of Truth
-If `photos.snowfox.live` (Immich) and `internal.snowfox.live` are planned, their upstream stubs should be defined in `nginx-safe.conf`. Otherwise, they should be removed from the `SERVICES` loop in `setup-split-dns-openwrt.sh` line 29.
+- **Description:** Historical migration documents (`migration-plan.md` and `migration-report.md`) reflect snapshot metrics at the moment of cutover (127 ciphers, 2 user accounts). However, `inventory.md` line 158, `projects/03-vaultwarden-service/README.md` line 7, and `cloudflare-live-status.md` line 24 document the live production fleet state as 135 ciphers and 3 active users (`Snowfox` + 2 onboarded users).
+- **Files & Line Numbers:**
+  - *Cutover Snapshot Metrics:*
+    - [projects/03-vaultwarden-service/migration-plan.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/migration-plan.md#L5) — **Line 5:** `> **Source Stats:** 2 Users, 127 Vault Ciphers, Org Policies, RSA Keys`
+    - [projects/03-vaultwarden-service/migration-report.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/migration-report.md#L20) — **Line 20:** `converted and migrated all 127 encrypted passwords/ciphers, 2 user accounts...`
+    - [projects/03-vaultwarden-service/migration-report.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/migration-report.md#L78) — **Line 78:** `- Ciphers: 127 / 127 migrated (100%)`
+  - *Active Production Metrics:*
+    - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L158) — **Line 158:** `135 organized ciphers with native SSH Keys`
+    - [projects/03-vaultwarden-service/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/README.md#L7) — **Line 7:** `> **Active Production State:** 🟢 3 Active Users | Signups Disabled (SIGNUPS_ALLOWED=false) | Storage Hardened | 135 Organized Ciphers`
+    - [projects/03-vaultwarden-service/cloudflare-live-status.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/cloudflare-live-status.md#L24) — **Line 24:** `Serving 3 verified active production users (Snowfox + 2 onboarded users) with 135 total organized ciphers.`
+- **Resolution Note:** Add a clarifying note in `migration-plan.md` and `migration-report.md` stating that the 127 cipher / 2 user count was the baseline snapshot at migration time, prior to onboarding a 3rd user and adding 8 native SSH key ciphers.
 
 ---
 
-## Topic 17: Hardcoded Literal Hardware MAC Addresses vs Environment Variable Standard
+## Topic 16: Vaultwarden Breach Audit Watchdog Automation Interval (10-Minute vs 15-Minute Polling)
 
-### Description
-In ADR-002 and `inventory.md`, an architectural security standard is mandated: literal MAC addresses must be kept strictly in the gitignored root `.env` file and referenced in documentation and code via environment variable aliases (`$MAC_MAIN_PC`, `$MAC_PHONE`, etc.). However, multiple documents violate this rule by exposing raw hardware MAC addresses directly in markdown files.
-
-### Affected Files and Line Numbers
-
-1. **`knowledge/dns-filtering-bypass-and-firewall-defense.md`**
-   - **Line 42:**
-     > `The OpenWrt router (192.168.1.1) has an ipset named mac_allowlist containing your PC (94:b8:6d:59:b8:6b), your phone (e2:ff:e0:37:df:5e)...`  
-     *(Directly exposes raw MAC addresses `94:b8:6d:59:b8:6b` and `e2:ff:e0:37:df:5e`).*
-
-2. **`projects/00-proxmox-host/runbook.md`**
-   - **Lines 122, 131, & 142:**
-     > `Interface: enp12s0 (Physical MAC: b8:88:e3:e7:5e:1f)`  
-     > `/usr/bin/etherwake -D -i br-lan b8:88:e3:e7:5e:1f`  
-     > `0 7 * * * /usr/bin/etherwake -i br-lan b8:88:e3:e7:5e:1f`
-
-3. **`inventory.md`**
-   - **Line 129:**
-     > `| **Proxmox Host (enp12s0)** | b8:88:e3:e7:5e:1f | 192.168.1.2 | ThinkPad Gigabit Ethernet |`  
-     *(While the rest of the table uses variable placeholders like `$MAC_MAIN_PC`, line 129 prints the literal MAC).*
-
-4. **`knowledge/architecture-decisions.md` (ADR-002)**
-   - **Lines 168–171:**
-     > `Sanitized all literal Cloudflare Zone, Account, and Tunnel UUIDs as well as hardware MAC addresses into a gitignored root .env file, with a documented .env.example template committed to Git.`
-
-5. **`projects/01-dual-openwrt-routing/runbook.md`**
-   - **Lines 98–105:**
-     Correctly follows the standard by referencing `$MAC_MAIN_PC`, `$MAC_PHONE`, `$MAC_PROXMOX_BUILTIN`.
-
-### Resolution / Source of Truth
-In `knowledge/dns-filtering-bypass-and-firewall-defense.md` line 42, `projects/00-proxmox-host/runbook.md`, and `inventory.md` line 129, literal MAC addresses should be replaced with their respective environment variable placeholders (`$MAC_MAIN_PC`, `$MAC_PHONE`, `$MAC_PROXMOX_BUILTIN`).
+- **Description:** In `projects/03-vaultwarden-service/README.md` line 183, the HIBP password health watchdog is described as running on a 10-minute interval (`10-minute automated monitoring and Telegram alerting`). However, in `projects/08-n8n-workflow-automation/README.md` line 81, the production n8n pipeline architecture diagram explicitly schedules the cron trigger every 15 minutes (`[ Cron Trigger: Every 15 min ]`).
+- **Files & Line Numbers:**
+  - [projects/03-vaultwarden-service/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/03-vaultwarden-service/README.md#L183):
+    - **Line 183:** `- **Password Health & Breach Reports (bw report password-health):** ... Integrated with Project 08 (n8n) and Project 09 (Telegram Bot Hub) for 10-minute automated monitoring and Telegram alerting.`
+  - [projects/08-n8n-workflow-automation/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/08-n8n-workflow-automation/README.md#L81):
+    - **Line 81:** `[ Cron Trigger: Every 15 min ]`
+- **Resolution Note:** Standardize interval documentation to 15 minutes across both files.
 
 ---
 
-## Topic 18: Project 05 Web UI Trial Rollback Countdown Discrepancy (60s vs 45s)
+## Topic 17: Intra-Subnet MQTT Client Isolation vs Routed Firewall Rules (`EXP-003`)
 
-### Description
-Within `projects/05-openwrt-simple-webui/README.md`, Section 4 describes the staged configuration changes and auto-rollback engine. Line 72 states that applying changes starts a "60-second trial timer", but line 73 immediately contradicts this by stating the banner reads: `"Keep these changes? Reverting in 45s..."`.
-
-### Affected Files and Line Numbers
-
-1. **`projects/05-openwrt-simple-webui/README.md`**
-   - **Line 72:**
-     > `2. When the user clicks Apply, the router creates a configuration snapshot and starts a 60-second trial timer.`
-   - **Line 73:**
-     > `3. A banner appears: "Keep these changes? Reverting in 45s..."`
-
-### Resolution / Source of Truth
-The timer duration in the text and the prompt banner should be unified (e.g. 60-second trial timer with banner `"Keep these changes? Reverting in 60s..."`).
-
----
-
-## Topic 19: Broken and Malformed File Links
-
-### Description
-Several Markdown documents contain malformed or dead links. Some use URL-encoded spaces (`%20`) within local `file:///` URIs that do not resolve on Linux filesystems, while others link to external directories that do not exist in the repository workspace.
-
-### Affected Files and Line Numbers
-
-1. **`knowledge/common-troubles.md`**
-   - **Line 79:**
-     > `[`nginx-safe.conf`](file:///home/test/Documents/Obsidian%20Vault/lab/projects/02-per-zone-nginx-proxies/nginx-safe.conf)`  
-     *(Malformed `%20` prevents direct navigation).*
-   - **Line 145:**
-     > `[`projects/13-personal-url-shortener/worker/`](file:///home/test/Documents/Obsidian%20Vault/lab/projects/13-personal-url-shortener/worker/)`  
-     *(Malformed `%20` prevents direct navigation).*
-
-2. **`projects/10-workstation-av-edr-stack/README.md`**
-   - **Line 6:**
-     > `[DIY Linux Security Stack — Feature Parity Map](../../../Linux%20AntiMalware%20Stack/linux_diy_security_stack.md) & [AV Tech Stack Breakdown](../../../Linux%20AntiMalware%20Stack/av_tech_stack_breakdown.md)`  
-     *(Dead links; the directory `Linux AntiMalware Stack` is outside the repository path and does not exist).*
-
-### Resolution / Source of Truth
-- Replace local `file:///` links in `knowledge/common-troubles.md` with relative repository markdown links (`../projects/02-per-zone-nginx-proxies/nginx-safe.conf` and `../projects/13-personal-url-shortener/worker/`).
-- In `projects/10-workstation-av-edr-stack/README.md`, update references to point to internal homelab documentation or note that the external vault documents are external references.
+- **Description:** In `projects/01-dual-openwrt-routing/experiments/003-iot-vlan30-trunking.md` lines 203-210, an OpenWrt firewall rule `Allow-IoT-MQTT-Mosquitto` is configured with `src='ha_iot'`, `dest='ha_iot'`, and `dest_ip='10.30.30.2'`. As flagged in `problems to fix.md` lines 45-53, both the IoT nodes (`10.30.30.10/.11`) and the Mosquitto broker (`10.30.30.2`) reside on the same Layer-2 bridge (`vmbr3` / `10.30.30.0/24`). East-west traffic within the same broadcast domain never traverses OpenWrt's Layer-3 routing engine or forward filter table.
+- **Files & Line Numbers:**
+  - [projects/01-dual-openwrt-routing/experiments/003-iot-vlan30-trunking.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/01-dual-openwrt-routing/experiments/003-iot-vlan30-trunking.md#L203-L210):
+    - **Lines 203-210:**
+      ```uci
+      uci set firewall.iot_mqtt=rule
+      uci set firewall.iot_mqtt.name='Allow-IoT-MQTT-Mosquitto'
+      uci set firewall.iot_mqtt.src='ha_iot'
+      uci set firewall.iot_mqtt.dest='ha_iot'
+      uci set firewall.iot_mqtt.proto='tcp'
+      uci set firewall.iot_mqtt.dest_ip='10.30.30.2'
+      uci set firewall.iot_mqtt.dest_port='1883'
+      uci set firewall.iot_mqtt.target='ACCEPT'
+      ```
+  - [problems to fix.md](file:///home/test/Documents/Obsidian%20Vault/lab/problems%20to%20fix.md#L45-L53):
+    - **Lines 45-53:**
+      `### 2.1 Intra-Subnet MQTT Client Isolation vs. Routed Firewall Rules (EXP-003)`
+      `The Issue: Both the IoT microcontrollers (10.30.30.10, 10.30.30.11) and the Mosquitto broker (10.30.30.2) reside on the same Layer-2 bridge (vmbr3 / 10.30.30.0/24). Same-subnet east-west traffic does not traverse the OpenWrt router's Layer-3 routing engine...`
+- **Resolution Note:** A note was added in lines 201-202 of `003-iot-vlan30-trunking.md` acknowledging this Layer-2 behavior, but the redundant UCI rule remains in the script block.
 
 ---
 
-## 📊 Summary Matrix of Contradictions
+## Topic 18: Dual Identity Discrepancy for IP `192.168.1.153` (ThinkPad Wi-Fi Standby vs `Host laptop` Haw)
 
-| # | Topic | Primary Conflicting File(s) | Source of Truth / Canonical File(s) | Summary of Discrepancy |
-| :---: | :--- | :--- | :--- | :--- |
-| **1** | **Vaultwarden Signups** | `inventory.md:155` | `projects/03-vaultwarden-service/README.md:7,44`, `migration-report.md:133` | `SIGNUPS_ALLOWED=true` vs `SIGNUPS_ALLOWED=false` |
-| **2** | **Home Assistant IP** | `knowledge/ingress-service-classification.md:21`, `projects/02-per-zone-nginx-proxies/README.md:32` | `inventory.md:114,163`, `projects/02-per-zone-nginx-proxies/nginx-safe.conf:209,217`, `README.md:163` | Assigned to `10.30.30.10` (which collides with ESP32) vs correct IP `10.30.30.5` |
-| **3** | **Database / Redis Versions** | `projects/00-proxmox-host/runbook.md:174`, `knowledge/architecture-decisions.md:319` | `projects/12-central-database-service/README.md:27,48`, `inventory.md:20,108` | `PostgreSQL 17.11 / Redis 7` vs `PostgreSQL 17.12 / Redis 8.0.2` |
-| **4** | **Vaultwarden DB Firewall Rule** | `projects/03-vaultwarden-service/migration-plan.md:52` | `projects/00-proxmox-host/troubleshooting-and-post-mortem.md:58-65` | `10.20.20.11/32` (causes 502 crash due to NAT masquerade) vs `10.70.70.0/24` |
-| **5** | **OpenWrt VM USB Device** | `knowledge/troubleshooting-playbook.md:45,102` | `inventory.md:218,219`, `projects/00-proxmox-host/troubleshooting-and-post-mortem.md:68-75` | USB Ethernet carrier checked on `eth4` (which is VLAN 100) vs actual USB device `eth6` |
-| **6** | **Pi-hole v6 FTL Reload** | `iac/tasks/pihole_oob.py:31`, `projects/07-pihole-dns-sinkhole/runbook.md:39,85` | `projects/14-mermaid-diagram-server/README.md:105-109`, `projects/13-personal-url-shortener/README.md:316` | Pi-hole v6 removed `reload`; requires `systemctl restart pihole-FTL` |
-| **7** | **Authoritative Unicast .lab DNS** | `iac/tasks/pihole_oob.py:9-25`, `knowledge/architecture-decisions.md:390-410` | `inventory.md:112,113` | Missing `short.internal.lab` (10.10.10.35) and `mermaid.lab` (10.10.10.26) from deployed custom hosts |
-| **8** | **Internal Web Framework** | `README.md:89,123` | `wan-controller/app.py:1`, `projects/13-personal-url-shortener/manager/app.py:4,11` | Labeled `Python/Flask Web UI` vs actual Python standard library `http.server` |
-| **9** | **Shutdown Uptime Guard** | `knowledge/common-troubles.md:165-170` | `projects/00-proxmox-host/scripts/power-manager.sh:27-41` | Document claims 15-minute boot grace period exists in script, but script lacks uptime check |
-| **10** | **Duplicate Midnight Cron** | `projects/00-proxmox-host/services/power-manager.cron:2,4` | POSIX crontab syntax rules | `0 0 * * *` is redundant alongside `*/2 * * * *`, causing concurrent execution at `00:00` |
-| **11** | **Startup Delay Table** | `projects/00-proxmox-host/runbook.md:172-179`, `troubleshooting-and-post-mortem.md:27-35` | `inventory.md:18,22,23,24` | Omits live containers LXC 201 (`nginx-safe`), LXC 225 (`short-manager`), LXC 240 (`n8n`), LXC 245 (`mermaid`) |
-| **12** | **Resource Capacity Matrix** | `knowledge/resource-planning-and-limits.md:50-65` | `problems to fix.md:67-74`, `knowledge/ingress-service-classification.md:51-55` | Omits LXC 201, 202, 225 from budget table, while retaining deferred Headscale |
-| **13** | **Live Public DNS Records** | `inventory.md:50-52` | `iac/terraform/cloudflare/main.tf:47-54`, `projects/13-personal-url-shortener/README.md:6` | Asserts only `vault.snowfox.live` is public, omitting `short.snowfox.live` (proxied Worker `A` record) |
-| **14** | **Telegram Bot Execution Target** | `projects/06-openwrt-telegram-bot/README.md:4,45-48` | `problems to fix.md:90-95,118` | Claims bot runs on physical router vs confirmed decision to offload to Proxmox/n8n due to flash constraints |
-| **15** | **Canonical FQDN Convention** | `iac/terraform/proxmox/lxc-n8n.tf:4`, `lxc-mermaid.tf:4` | `inventory.md:110,113`, `iac/inventory.py:154,168`, `knowledge/architecture-decisions.md:405-406` | Terraform comments use `*.internal.lab`, while vault standard uses `*.lab` |
-| **16** | **Unconfigured Nginx VHosts** | `projects/02-per-zone-nginx-proxies/scripts/setup-split-dns-openwrt.sh:29` | `projects/02-per-zone-nginx-proxies/nginx-safe.conf` | Script maps `photos` and `internal` to `10.10.10.10`, but Nginx has no corresponding server blocks |
-| **17** | **Literal MAC Addresses** | `knowledge/dns-filtering-bypass-and-firewall-defense.md:42`, `projects/00-proxmox-host/runbook.md:122`, `inventory.md:129` | `knowledge/architecture-decisions.md:168-171`, `projects/01-dual-openwrt-routing/runbook.md:98-105` | Commits raw hardware MACs instead of required `.env` variable placeholders (`$MAC_MAIN_PC`, etc.) |
-| **18** | **Rollback Timer Countdown** | `projects/05-openwrt-simple-webui/README.md:72` | `projects/05-openwrt-simple-webui/README.md:73` | Internal contradiction: 60-second trial timer vs prompt banner reading "Reverting in 45s..." |
-| **19** | **Broken & Encoded Links** | `knowledge/common-troubles.md:79,145`, `projects/10-workstation-av-edr-stack/README.md:6` | Local filesystem paths | URI-encoded `%20` prevents file resolution; external links point outside vault |
+- **Description:** In `inventory.md` line 132, `192.168.1.153` is documented as the DHCP reservation for `ThinkPad Wi-Fi (wlp3s0)` (`MAC_PROXMOX_WIFI`, the internal wireless interface of the Proxmox ThinkPad server in standby mode). In `projects/07-pihole-dns-sinkhole/README.md` lines 69 and 135, it is similarly identified as "ThinkPad Wi-Fi (192.168.1.153)". However, in `inventory.md` lines 200-205, the `~/.ssh/config` reference lists `Host laptop` pointing to `HostName 192.168.1.153` with `User haw`, which represents an entirely distinct non-root user/workstation laptop.
+- **Files & Line Numbers:**
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L132):
+    - **Line 132:** `| **ThinkPad Wi-Fi (wlp3s0)** | MAC_PROXMOX_WIFI | 192.168.1.153 | Internal wireless card (standby) |`
+  - [inventory.md](file:///home/test/Documents/Obsidian%20Vault/lab/inventory.md#L200-L205):
+    - **Lines 200-205:**
+      ```sshconfig
+      Host laptop
+          HostName 192.168.1.153
+          User haw
+          Port 22
+          IdentityFile ~/.ssh/id_rsa_gemini_codeberg
+      ```
+  - [projects/07-pihole-dns-sinkhole/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/07-pihole-dns-sinkhole/README.md#L69):
+    - **Line 69:** `Laptop["ThinkPad Wi-Fi (192.168.1.153)"]`
+  - [projects/07-pihole-dns-sinkhole/README.md](file:///home/test/Documents/Obsidian%20Vault/lab/projects/07-pihole-dns-sinkhole/README.md#L135):
+    - **Line 135:** `and ThinkPad Wi-Fi (192.168.1.153).`
+- **Resolution Note:** Disambiguate IP `192.168.1.153`: if `192.168.1.153` is reserved for the Proxmox server's standby wireless card `wlp3s0`, assign client machine `haw` a separate static IP reservation (e.g. `192.168.1.154`) in `inventory.md`.
+
+---
+*Audit completed with two verification passes across all 47 repository markdown documents.*
