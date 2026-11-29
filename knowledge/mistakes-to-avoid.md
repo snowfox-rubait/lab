@@ -22,6 +22,13 @@
 - **Problem:** When two routers share a LAN (e.g. physical router `192.168.1.1` and Proxmox OpenWrt VM `192.168.1.129`), client packets to internal zones traverse the physical router, but return packets from the VM bypass the physical router and go straight to the client MAC over Layer 2. The physical router never sees the TCP `SYN-ACK`, marks subsequent client `ACK` packets as invalid/out-of-state, and drops all TCP sessions.
 - **Fix:** Add a persistent nftables masquerade rule on the physical router (`ip daddr 10.0.0.0/8 oifname "br-lan" masquerade` in `/etc/nftables.d/20-proxmox-zones-masq.nft`) to force symmetrical conntrack tracking.
 
+#### ❌ Assuming Layer 3 Firewall Rules Filter Intra-Subnet (Same-Bridge) Traffic
+- **Problem:** Attempting to isolate devices sharing the same broadcast domain and subnet (e.g., IoT microcontrollers at `10.30.30.10` and Mosquitto broker at `10.30.30.2` on `vmbr3`) using router forward rules (like `Allow-IoT-MQTT-Mosquitto` in OpenWrt firewall). Because same-subnet east-west frames switch directly across Layer 2 bridge ports, packets never traverse the router's Layer 3 forward chains or routing table.
+- **Fix:** Enforce isolation at Layer 2:
+  1. For Wi-Fi clients, enable BSSID client isolation (`option isolate '1'`) on the wireless AP (Archer C6).
+  2. For virtual machines and containers on Proxmox bridges, enable the Proxmox firewall (`pve-firewall` / `ebtables`) per interface, or segment endpoints into distinct VLANs / routed subnets.
+
+
 ---
 
 ### 2. Proxmox & Virtualization

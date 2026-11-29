@@ -408,6 +408,47 @@ Following a host boot or kernel update, the `kvm` and `kvm_intel` kernel modules
    systemctl restart systemd-modules-load
    ```
 
+---
+
+## 💤 Nightly Proxmox Power Down & Dnsmasq Primary Upstream Timeout
+
+### Symptoms:
+- Between 00:00 and 07:00 AM (during scheduled hypervisor sleep), web browsing on home Wi-Fi and LAN experiences a ~2.5-second initial delay when resolving new domains.
+- Once resolved, cached sites load at full line speed.
+- All parental controls and adult/malware sinkholing remain 100% active.
+
+### Root Cause:
+The physical router (`192.168.1.1`) runs `dnsmasq` configured with `strictorder '1'` pointing first to Pi-hole (`192.168.1.135` on LXC 205) and second to Cloudflare Family (`1.1.1.3`). When Proxmox suspends/powers down overnight, LXC 205 is offline. Because `strictorder` is enforced, `dnsmasq` sends the query to the primary socket (`192.168.1.135`) and waits ~2.5 seconds for a socket timeout before falling back to `1.1.1.3`.
+
+### Operational Status & Mitigations:
+- **Current Architecture:** Acceptable tradeoff. Nighttime traffic is low, and failover functions reliably without human intervention.
+- **Optional Automated Workaround:** If nighttime latency must be eliminated:
+  Add a cron job on the physical router to dynamically flip the primary DNS upstream:
+  - `0 0 * * * uci set dhcp.@dnsmasq[0].server='1.1.1.3' && /etc/init.d/dnsmasq restart`
+  - `5 7 * * * uci set dhcp.@dnsmasq[0].server='192.168.1.135 1.1.1.3' && /etc/init.d/dnsmasq restart`
+
+---
+
+## ⏰ ThinkPad S5 ACPI RTC Wake Limitations & Dual-WoL Router Fallback
+
+### Symptoms:
+- Laptop hypervisor (ThinkPad T460) powers off cleanly at 00:00 via `power-manager.sh` or `rtcwake -m off`, but fails to boot automatically at 07:00 AM using BIOS/hardware RTC alarms.
+- Hypervisor remains powered off until manually pressing the power button or sending a Wake-on-LAN (WoL) packet.
+
+### Root Cause:
+Consumer and business ThinkPad laptops frequently disable or clear ACPI RTC wake timer registers when entering mechanical S5 soft-off power state, or the internal RTC alarm is inhibited when AC power supply fluctuates. Additionally, embedded routers like the Archer C6 lack an internal battery RTC, so their own post-reboot clock skew could misfire cron-triggered wake scripts if not gated.
+
+### Resolution:
+Do not rely on the laptop's internal `rtcwake` hardware timer for waking from S5. Instead:
+1. Enable Wake-on-LAN (Magic Packet) in ThinkPad BIOS (`Network -> Wake On LAN -> Enabled`, `Wake on LAN from Dock -> Disabled`).
+2. Keep the physical router (`192.168.1.1`) active 24/7 on UPS.
+3. Configure physical router cron to send WoL magic packets across the wired broadcast domain at 07:00 AM:
+   ```bash
+   etherwake -b -i br-lan 48:2a:e3:xx:xx:xx
+   ```
+4. Follow up with a second packet 60 seconds later to guarantee wake in case the switch port was negotiating link speed.
+
+
 
 
 
