@@ -18,7 +18,7 @@ BAT_STAT_FILE=/sys/class/power_supply/BAT0/status
 if [ -f $BAT_CAP_FILE ] && [ -f $BAT_STAT_FILE ]; then
     CAP=$(cat $BAT_CAP_FILE)
     STAT=$(cat $BAT_STAT_FILE)
-    if [ "$STAT" = "Discharging" ] && [ "$CAP" -le 40 ]; then
+    if [ "$STAT" = "Discharging" ] && [ "$CAP" -le 50 ]; then
         if [ ! -f "$SHUTDOWN_FLAG" ]; then
             touch "$SHUTDOWN_FLAG"
             wall "CRITICAL POWER WARNING: Battery is at ${CAP}% discharging. Server will shut down in 2 minutes."
