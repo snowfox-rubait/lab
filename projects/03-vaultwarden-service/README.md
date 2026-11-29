@@ -4,7 +4,7 @@
 > **Hostname:** `vault.snowfox.live`  
 > **Network Zone:** Safe Public Ingress (`vmbr2`, `10.20.20.0/24`)  
 > **Security Posture:** Zero-Trust Ingress, Hardened Admin Isolation, Storage Quotas Enforced, Pay-to-Invite Onboarding Flow  
-> **Active Production State:** 🟢 3 Active Users | Signups Disabled (`SIGNUPS_ALLOWED=false`) | Storage Hardened | 135 Organized Ciphers
+> **Active Production State:** 🟢 7 Active Users | Signups Enabled (`SIGNUPS_ALLOWED=true`, intentional — open family/trusted access) | Storage Hardened | 155 Organized Ciphers
 
 ---
 
@@ -180,7 +180,7 @@ sequenceDiagram
 Beyond basic password storage, Vaultwarden unlocks the full suite of enterprise-grade Bitwarden features without licensing fees:
 
 ### 1. Built-in Security & Auditing Tools
-- **Password Health & Breach Reports (`bw report password-health`):** Audits vault credentials against Have I Been Pwned (HIBP) using zero-knowledge $k$-anonymity SHA-1 hash prefixes. Integrated with **Project 08 (n8n)** and **Project 09 (Telegram Bot Hub)** for 10-minute automated monitoring and Telegram alerting.
+- **Password Health & Breach Reports (`bw report password-health`):** Audits vault credentials against Have I Been Pwned (HIBP) using zero-knowledge $k$-anonymity SHA-1 hash prefixes. Integrated with **Project 08 (n8n)** and **Project 09 (Telegram Bot Hub)** for **15-minute** automated monitoring and Telegram alerting.
 - **Exposed Passwords & Reused Credentials Report:** Identifies duplicate credentials across different accounts to prevent credential-stuffing vulnerabilities.
 - **Weak Passwords & Unencrypted Websites Report:** Flags items missing TLS encryption (`http://`) or failing length/complexity policies.
 - **Inactive 2FA Report:** Identifies online accounts that support two-factor authentication where TOTP has not yet been configured in the vault.
@@ -235,6 +235,6 @@ The following capabilities are marked for in-depth exploration, hardening, and p
 - **n8n Automated Provisioning (Project 08):**
   - Webhook integration listening for bKash/Nagad payment triggers to automatically call Vaultwarden API and issue invite tokens.
 - **HIBP Leak Incident Cascade (Project 08 & 10):**
-  - Scheduled 10-minute Bitwarden CLI vault audits triggering Telegram alerts and automated local PC malware triage.
+  - Scheduled 15-minute Bitwarden CLI vault audits triggering Telegram alerts and automated local PC malware triage.
 - **Automated Organization Sync & Directory Connector:**
   - Automated syncing of users and collections using LDAP or custom API connectors.

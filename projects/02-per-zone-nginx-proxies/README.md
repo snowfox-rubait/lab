@@ -142,7 +142,7 @@ All homelab services live behind the OpenWrt VM, partitioned by protocol, access
 - **Reverse Proxy:** **None** (Offline compute tier, zero direct internet egress).
 - **Access Model:** Internal database socket access strictly through audited firewall pinholes.
 - **Hosted Services:**
-  - `db-central` (LXC 210, `10.70.70.10`): Central PostgreSQL 17.11 & Redis 7 cluster.
+  - `db-central` (LXC 210, `10.70.70.10`): Central PostgreSQL 17.12 & Redis 8.0.2 cluster.
   - `DBBackup` (LXC, `10.70.70.11`): Automated local database dumps & cloud sync (Supabase/Neon).
 - **Firewall Policy & Security Boundaries:**
   - Default drop on all cross-zone traffic; pinholes permitted only for:

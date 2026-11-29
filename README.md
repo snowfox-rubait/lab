@@ -141,7 +141,7 @@ flowchart TD
             subgraph ZoneDB["Dedicated Database Tier - vmbr7 (10.70.70.0/24)"]
                 direction TB
 
-                Database["🟢 LXC 210: db-central (10.70.70.10)<br/>Multi-Tenant PostgreSQL 17 + Redis 7<br/>Strict SCRAM-SHA-256 Authentication"]
+                Database["🟢 LXC 210: db-central (10.70.70.10)<br/>Multi-Tenant PostgreSQL 17 + Redis 8.0.2<br/>Strict SCRAM-SHA-256 Authentication"]
                 DBBackup["⚪ DBBackup Engine (10.70.70.11)<br/>Cold-Pull: Supabase & Neon<br/>Automated pg_dump to Storage (Planned)"]
 
                 DBBackup -.->|Local Dump Socket| Database
@@ -267,7 +267,7 @@ flowchart TD
 - **Documentation:** [Pi-hole Out-of-Band DNS Sinkhole & Parental Controls Architecture](projects/07-pihole-dns-sinkhole/README.md)
 - **Runbook:** [Pi-hole Operations & Maintenance Runbook](projects/07-pihole-dns-sinkhole/runbook.md)
 - **Current Live Status:** Live & Verified (Proxmox LXC 205 at `192.168.1.135` on `vmbr0`)
-- **Covers:** Hardware offload from Archer C6, StevenBlack unified adult & ad blocklists (148k domains), universal network-wide baseline, strict sequential upstream failover (`1.1.1.3` Cloudflare for Families during Proxmox midnight-7 AM sleep), and anti-bypass firewall DNAT/port 853 drops.
+- **Covers:** Hardware offload from Archer C6, StevenBlack unified adult & ad blocklists (228k+ domains, Pi-hole v6.8), universal network-wide baseline, strict sequential upstream failover (`1.1.1.3` Cloudflare for Families during Proxmox midnight-7 AM sleep), and anti-bypass firewall DNAT/port 853 drops.
 
 ### 8. n8n Low-Code Workflow Automation Engine
 - **Directory:** `projects/08-n8n-workflow-automation/`

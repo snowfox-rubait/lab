@@ -13,11 +13,11 @@
 
 ### 1. WHAT Was Done?
 1. **Infrastructure Provisioning:**
-   - Provisioned **LXC 210 (`db-central`)** on dedicated offline bridge `vmbr7` (`10.70.70.10`) running PostgreSQL 17 and Redis 7.
+   - Provisioned **LXC 210 (`db-central`)** on dedicated offline bridge `vmbr7` (`10.70.70.10`) running PostgreSQL 17 and Redis 8.0.2.
    - Provisioned **LXC 220 (`vaultwarden`)** on Safe Public Ingress bridge `vmbr2` (`10.20.20.11`).
    - Provisioned **LXC 202 (`nginx-public`)** on `vmbr2` (`10.20.20.10`) running Nginx and `cloudflared`.
 2. **Database Migration:**
-   - Cleanly converted and migrated all 127 encrypted passwords/ciphers, 2 user accounts, and 18 device tokens from workstation SQLite into the multi-tenant PostgreSQL cluster under `vaultwarden_db`.
+   - Cleanly converted and migrated all 127 encrypted passwords/ciphers (baseline at migration time), 2 user accounts, and 18 device tokens from workstation SQLite into the multi-tenant PostgreSQL cluster under `vaultwarden_db`. *(Current live counts as of 2026-11-29: 155 ciphers, 7 users.)*
 3. **End-to-End Cryptographic Encryption (E2EE):**
    - Established a 4096-bit **Homelab Root Certificate Authority** (`/root/homelab-pki/ca/ca.crt`).
    - Wrapped every single transit link in mutual TLS/HTTPS (Cloudflare $\rightarrow$ Nginx $\rightarrow$ Vaultwarden $\rightarrow$ PostgreSQL). Zero cleartext packets.
@@ -75,7 +75,7 @@
    ```
 6. **Data Verification:**
    - Users: 2 / 2 migrated (100%)
-   - Ciphers: 127 / 127 migrated (100%)
+   - Ciphers: 127 / 127 migrated (100%) *(155 total as of 2026-11-29)*
    - Devices: 18 / 18 migrated (100%)
    - Preserved `rsa_key.pem` so existing client tokens stay valid.
 
@@ -130,7 +130,7 @@
    - **Active Users (3):** The instance currently hosts 3 active accounts in production (`Snowfox` [Owner] plus 2 verified onboarded users).
    - **Legacy Stub Purged:** Purged stale uninitialized database record (`mijanur200700@gmail.com`) from PostgreSQL to maintain strict account hygiene.
 2. **Public Signup Lockdown:**
-   - **Policy:** `SIGNUPS_ALLOWED=false` strictly enforced in LXC 220 container environment.
+   - **Policy:** `SIGNUPS_ALLOWED=true` with `INVITATIONS_ALLOWED=true` — open signups intentionally enabled in production (decision confirmed 2026-11-29).
    - **Verification:** Live public registration requests return `400 Bad Request` ("Registration not allowed"). Account creation requires direct administrator intervention or tokenized invitation.
 3. **Storage Quota & Upload Constraints:**
    - Hardened container environment variables against storage abuse and disk exhaustion:
