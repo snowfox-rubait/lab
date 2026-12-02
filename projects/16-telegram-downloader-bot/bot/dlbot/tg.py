@@ -6,7 +6,8 @@ code path can echo a token, signed URL or secret back into chat.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 import httpx
 
@@ -26,6 +27,7 @@ class Telegram:
         if not token:
             raise ValueError("DLBOT_TOKEN is not set")
         self.base = f"https://api.telegram.org/bot{token}/"
+        self.file_base = f"https://api.telegram.org/file/bot{token}/"
         self.poll_timeout = poll_timeout
         self.c = httpx.AsyncClient(proxy=proxy or None, trust_env=False,
                                    timeout=httpx.Timeout(poll_timeout + 15, connect=20))
@@ -44,7 +46,7 @@ class Telegram:
 
     async def get_updates(self, offset: int | None) -> list[dict]:
         return await self.call("getUpdates", offset=offset, timeout=self.poll_timeout,
-                               allowed_updates=["message", "callback_query"])
+                               allowed_updates=["message", "callback_query", "inline_query"])
 
     async def send(self, chat_id: int, text: str, buttons: list[list[tuple[str, str]]] | None = None) -> dict:
         markup = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]} if buttons else None
@@ -75,6 +77,71 @@ class Telegram:
 
     async def me(self) -> dict:
         return await self.call("getMe")
+
+    async def set_my_commands(self, commands: list[dict]) -> None:
+        await self.call("setMyCommands", commands=commands)
+
+    async def get_file(self, file_id: str) -> dict:
+        return await self.call("getFile", file_id=file_id)
+
+    async def download_file(self, file_path: str, dest: Path, max_bytes: int,
+                            report: Callable[[int, int | None], None] | None = None) -> int:
+        """Stream a Telegram file to dest. Raises TelegramError past max_bytes."""
+        done = 0
+        try:
+            async with self.c.stream("GET", self.file_base + file_path) as r:
+                if r.status_code != 200:
+                    raise TelegramError(f"download: HTTP {r.status_code}", r.status_code)
+                total = int(r.headers.get("content-length") or 0) or None
+                if total and total > max_bytes:
+                    raise TelegramError("download: file too big")
+                with open(dest, "wb") as f:
+                    async for chunk in r.aiter_bytes(1 << 16):
+                        done += len(chunk)
+                        if done > max_bytes:
+                            raise TelegramError("download: file too big")
+                        f.write(chunk)
+                        if report:
+                            report(done, total)
+        except httpx.HTTPError as e:
+            raise TelegramError(f"download: {type(e).__name__}") from None
+        return done
+
+    async def get_file_bytes(self, file_id: str, max_bytes: int) -> bytes:
+        """Download a small file fully into memory (bulk URL lists only)."""
+        info = await self.get_file(file_id)
+        path = info.get("file_path")
+        if not path:
+            raise TelegramError("getFile: no file_path")
+        chunks: list[bytes] = []
+        done = 0
+        try:
+            async with self.c.stream("GET", self.file_base + path) as r:
+                if r.status_code != 200:
+                    raise TelegramError(f"download: HTTP {r.status_code}", r.status_code)
+                async for chunk in r.aiter_bytes(1 << 16):
+                    done += len(chunk)
+                    if done > max_bytes:
+                        raise TelegramError("download: file too big")
+                    chunks.append(chunk)
+        except httpx.HTTPError as e:
+            raise TelegramError(f"download: {type(e).__name__}") from None
+        return b"".join(chunks)
+
+    async def answer_inline_query(self, inline_query_id: str, results: list[dict]) -> None:
+        await self.call("answerInlineQuery", inline_query_id=inline_query_id, results=results,
+                        cache_time=0, is_personal=True)
+
+    async def edit_inline(self, inline_message_id: str, text: str,
+                          buttons: list[list[tuple[str, str]]] | None = None) -> None:
+        markup = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]} if buttons else {"inline_keyboard": []}
+        try:
+            await self.call("editMessageText", inline_message_id=inline_message_id, text=redact(text)[:4000],
+                            reply_markup=markup, disable_web_page_preview=True)
+        except TelegramError as e:
+            if "not modified" in str(e).lower():
+                return
+            raise
 
     async def close(self) -> None:
         await self.c.aclose()

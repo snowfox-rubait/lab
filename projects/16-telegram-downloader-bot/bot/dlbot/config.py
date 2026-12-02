@@ -44,6 +44,20 @@ DEFAULTS: dict[str, Any] = {
         "max_attempts": 3,
         "torrent_confirm_gb": 5.0,  # ask before downloading bigger torrents
         "playlist_confirm_items": 2,  # ask when a playlist has more items than this
+        "max_urls_per_message": 10,  # links taken from one message (extras are reported, not queued)
+        "bulk_max_urls": 50,  # links taken from one bulk text file
+        "bulk_file_max_kb": 512,  # bulk URL list files bigger than this are refused
+        "telegram_max_mb": 20,  # Bot API getFile ceiling; bigger Telegram media is refused
+        "telegram": 2,  # concurrency for Telegram media uploads
+    },
+    # Message templates ("captions"). Placeholders: {id} {adapter} {title} {state}
+    # {size} {files} {dir} {error} {url}. An unknown placeholder falls back to the default.
+    "messages": {
+        "queued": "📥 #{id} queued · {adapter}\n{title}",
+        "finished": "✅ #{id} done: {title}\n{files} file(s), {size}\n📁 {dir}",
+        "failed": "❌ #{id} failed: {error}",
+        "quarantined": "⚠️ #{id} QUARANTINED → {dir}",
+        "cancelled": "🛑 #{id} cancelled",
     },
     "aria2": {
         "direct_rpc": "http://127.0.0.1:6800/jsonrpc",
@@ -86,6 +100,17 @@ def parse_rate(text: str | int | float | None) -> int:
     if not m:
         raise ValueError(f"bad rate: {text!r}")
     return int(float(m.group(1)) * _MULT[m.group(2).lower()])
+
+
+def render_template(template: str, values: dict[str, Any], default: str) -> str:
+    """Render a message template; fall back to the default on any bad placeholder."""
+    try:
+        return template.format(**values)
+    except (KeyError, IndexError, ValueError):
+        try:
+            return default.format(**values)
+        except (KeyError, IndexError, ValueError):
+            return default
 
 
 def human_bytes(n: float | int | None) -> str:
