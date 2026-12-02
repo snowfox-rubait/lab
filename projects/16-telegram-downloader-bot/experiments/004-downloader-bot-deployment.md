@@ -158,13 +158,13 @@ All **[B]**, 2026-12-02 ~16:25-16:45.
 | Bot container internet egress; `dlbot` + `aria2-direct` after the change | ✅ 200; both active |
 | Event emitted by `dlbot`'s own sender (`Hub.push`) and delivered end-to-end | ✅ execution 3, Telegram `message_id` recorded (a deliberately triggered test event, not a natural failure) |
 
-**Still open:** DB-key backup (needs you); `terraform apply` approval; final review and commit; observe one natural alert in practice.
+**Still open (as of Session C):** DB-key backup, `terraform apply` approval, final review and commit, observe one natural alert. *Update 2026-12-02: DB-key backup and commit are done; `terraform plan` shows no changes; the natural alert is still unobserved.*
 
 ---
 
 ## 🏆 Outcome
 
-The bot, its container and the `bots` network zone are **deployed, tested and isolated as designed**, but the bot is **not usable from the phone yet** (no owner claimed) and the torrent and hub paths are untested by design.
+The bot, its container and the `bots` network zone are **deployed, tested and isolated as designed**, and **usable from the phone** (owner claimed 2026-12-02, first yt-dlp job `clean`). The torrent path is untested by design (no VPN credentials) and the direct-HTTP/aria2 path and the management commands have not been exercised through Telegram yet.
 
 **Current state (2026-12-02 ~16:45 UTC+6)**
 
@@ -175,7 +175,7 @@ The bot, its container and the `bots` network zone are **deployed, tested and is
 | Owner | 🟢 claimed (verified via `meta.owner_id`) |
 | Torrent adapter / gluetun | ⚪ disabled (`torrent.enabled = false`), no VPN credentials |
 | Hub webhook | 🟢 enabled: `webhook_url` set, `dlbot` restarted 2026-12-02, real-sender test delivered |
-| Git | 🟡 nothing committed; 10 modified files plus untracked `bot/`, `deploy/`, `config/`, `experiments/`, `runbook.md`, `lxc-downloader-bot.tf` |
+| Git | 🟢 committed (`89f849e` feat(dlbot), `06fc368` docs sync); working tree clean (verified 2026-12-02) |
 
 ### Session D (2026-12-02, autonomous run, no live changes) **[B]**
 
@@ -202,14 +202,15 @@ Re-verified live state before editing anything, then closed the two IaC gaps. **
 
 **Next actions**
 - [x] Claim ownership: `ssh -i ~/.ssh/id_rsa_gemini_codeberg root@10.60.60.10 dlbot-claim`, then `/claim <code>` from the phone within 15 minutes
-- [ ] End-to-end test from Telegram: direct HTTP link, yt-dlp link, `/queue`, `/status`, `/disk`, `/health`
+- [x] End-to-end test from Telegram, yt-dlp link (job 1 `clean`, 2026-12-02)
+- [ ] End-to-end test from Telegram, remaining: direct HTTP link (aria2), `/queue`, `/status`, `/disk`, `/health`
 - [ ] Supply VPN credentials, start the torrent stack, and **test the kill switch** (`docker stop gluetun` must cut `aria2-torrent` off)
 - [x] `fwd_bots_lan`: decision 2026-12-02 is to **keep** it (Issue 15)
 - [x] Terraform `startup` drift fixed in code (Issue 17); `terraform apply` still needs approval
 - [x] `bots` zone added to the router IaC (Issue 18)
 - [x] Hub: add the `bots → 10.10.10.10:443` pinhole and build the n8n Phase 2 receiver (Issue 16)
-- [ ] Back up `DLBOT_DB_KEY` from `/etc/dlbot/secrets.env` into Vaultwarden
-- [ ] Commit the work
+- [x] Back up `DLBOT_DB_KEY` from `/etc/dlbot/secrets.env` into Vaultwarden (confirmed by the owner, 2026-12-02)
+- [x] Commit the work (`89f849e`, `06fc368`)
 
 **Rollback:** router `~/backups/openwrt-vm100-pre-vmbr6-20261202.tar.gz`, VM 100 `/root/vm100-pre-vmbr6-20261202.conf`; the container itself is disposable (`prevent_destroy` is set in Terraform, so remove it deliberately if you ever rebuild).
 
