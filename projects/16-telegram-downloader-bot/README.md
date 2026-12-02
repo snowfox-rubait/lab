@@ -110,7 +110,7 @@ Following [ADR-001](../../knowledge/architecture-decisions.md#adr-001-master-top
 | `/update` | Triggers the **pinned updater** only (see §8) |
 | `/claim <code>` | One-time ownership claim (§6) |
 
-Method commands accept several URLs; links are deduplicated and capped by `limits.max_urls_per_message` (default 10).
+Method commands accept several URLs; links are deduplicated and capped by `limits.max_urls_per_message` (default 10). The in-bot `/help` text lists every intake path (links, media, bulk files, replies, inline mode) with usage examples, and the command-menu descriptions note the multi-URL form.
 
 **Inline buttons** are used when detection is ambiguous, when a link is a **duplicate**, or when a job is **large** (playlists, big torrents). Job messages also carry action buttons (pause, resume, cancel, retry). **Inline mode** is owner-only: `@downloader96bot ytdlp <url>` offers a Queue button, and the job is created only when it is tapped; the posted inline text carries no URL. **Replies** in the private chat that name a method (`ytdlp`, `aria2c`, `gdl`, `auto`) download the links or media in the replied message.  
 **Connectivity:** long polling through a **configurable proxy** (`[telegram] proxy`), so it works behind NAT and in restricted networks. The proxy applies to the Telegram connection **only**.

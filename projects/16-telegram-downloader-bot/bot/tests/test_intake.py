@@ -9,7 +9,7 @@ import pytest
 
 from dlbot.adapters.base import AdapterError
 from dlbot.adapters.telegram import TelegramAdapter, safe_filename
-from dlbot.bot import Bot, extract_urls, is_text_document, job_buttons, media_from_message, parse_inline_query, parse_method_tokens
+from dlbot.bot import COMMAND_MENU, HELP, Bot, extract_urls, is_text_document, job_buttons, media_from_message, parse_inline_query, parse_method_tokens
 from dlbot.config import render_template
 
 
@@ -128,3 +128,11 @@ def test_job_buttons_by_state():
     assert job_buttons(SimpleNamespace(id=3, state="downloading"))[0][0][1] == "j:3:pause"
     assert job_buttons(SimpleNamespace(id=3, state="failed")) == [[("Retry", "j:3:retry")]]
     assert job_buttons(SimpleNamespace(id=3, state="clean")) is None
+
+
+def test_help_covers_every_intake_feature():
+    for phrase in ("several links", "20 MB", ".txt", "Reply:", "Inline:", "Queue download", "Pause"):
+        assert phrase in HELP
+    descriptions = {c["command"]: c["description"] for c in COMMAND_MENU}
+    assert "all download options" in descriptions["help"]
+    assert "<url>..." in descriptions["ytdlp"]

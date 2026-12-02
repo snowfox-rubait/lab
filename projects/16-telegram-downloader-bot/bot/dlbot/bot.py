@@ -35,10 +35,10 @@ METHODS = {"ytdlp": "ytdlp", "yt-dlp": "ytdlp", "aria2": "aria2", "aria2c": "ari
            "gdl": "gallerydl", "gallerydl": "gallerydl", "gallery-dl": "gallerydl",
            "torrent": "torrent", "auto": None}
 COMMAND_MENU = [
-    {"command": "help", "description": "Show help"},
-    {"command": "ytdlp", "description": "Download with yt-dlp: /ytdlp <url> [preset]"},
-    {"command": "aria2c", "description": "Download a direct link with aria2"},
-    {"command": "gdl", "description": "Download with gallery-dl"},
+    {"command": "help", "description": "Help: all download options"},
+    {"command": "ytdlp", "description": "yt-dlp download: /ytdlp <url>... [preset]"},
+    {"command": "aria2c", "description": "Direct download: /aria2c <url>..."},
+    {"command": "gdl", "description": "gallery-dl download: /gdl <url>..."},
     {"command": "script", "description": "Run a registered server-side script"},
     {"command": "queue", "description": "Queued and running jobs"},
     {"command": "status", "description": "Job detail: /status [id]"},
@@ -55,10 +55,17 @@ COMMAND_MENU = [
     {"command": "update", "description": "Run the pinned yt-dlp updater"},
 ]
 HELP = """Send links (or magnets) and the server downloads them. Files stay at home.
-Several links in one message work. Media up to 20 MB and .txt files full of links work too.
-Reply to a message with a method (ytdlp, aria2c, gdl) to download what it holds.
 
-/ytdlp <url> [preset] · /aria2c <url> · /gdl <url> · /script <name.py> [url]
+Ways to download:
+• Links: send one or several links in one message. Method commands also take several URLs.
+• Media: send a photo, video, GIF, document or audio file up to 20 MB. Voice, video notes and stickers are refused.
+• Bulk: send a .txt, .urls or .list file with one link per line (up to 50 links).
+• Reply: reply to a message with ytdlp, aria2c, gdl or auto to download its links or media.
+• Inline: type @downloader96bot ytdlp <url> in any chat, then tap Queue download.
+
+Job messages have buttons: Pause, Resume, Cancel and Retry where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.
+
+/ytdlp <url>... [preset] · /aria2c <url>... · /gdl <url>... · /script <name.py> [url]
 /queue · /status [id] · /cancel <id|all> · /pause <id> · /resume <id> · /retry <id>
 /logs [id] · /disk · /health · /info · /limit [2M|off|jobs N] · /rules · /update"""
 
