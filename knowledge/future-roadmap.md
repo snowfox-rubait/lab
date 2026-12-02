@@ -114,6 +114,7 @@ The baseline infrastructure is live under [07-pihole-dns-sinkhole](../projects/0
 | **IT-Tools**                                      | Docker in Debian 13 LXC           | Safe Internal (`vmbr1`)               | Low                                         |
 | **OmniTools**                                     | Docker in Debian 13 LXC           | Safe Internal (`vmbr1`)               | Low                                         |
 | **Personal URL Shortener (`short.snowfox.live`)** | Cloudflare Worker + LXC 225       | Edge Worker + Safe Internal (`vmbr1`) | 🟢 **Live (`13-personal-url-shortener`)**   |
+| **Telegram Downloader Bot (`@downloader96bot`)**  | Debian 13 unprivileged LXC 255    | Management Bots (`vmbr6`)             | 🟢 **Live (`16-telegram-downloader-bot`)**  |
 | **Headscale**                                     | *Undecided / Separated*           | *Deferred (Out of current scope)*     | Medium                                      |
 | **Home Assistant Core**                           | Dedicated Proxmox VM / LXC        | Home Assistant & IoT (`vmbr3`)        | Medium                                      |
 | **MQTT Broker (Mosquitto)**                       | Debian 13 LXC                     | Home Assistant & IoT (`vmbr3`)        | Low                                         |

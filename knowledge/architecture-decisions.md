@@ -13,6 +13,8 @@
 - [ADR-006 Dedicated Database Tier vmbr7 and Zero-Trust Inter-Bridge Firewall Hardening](#adr-006-dedicated-database-tier-vmbr7-and-zero-trust-inter-bridge-firewall-hardening) *(2026-10-24)*
 - [ADR-007 Authoritative Internal Unicast DNS (.lab) Hierarchy vs. Multicast DNS (mDNS) in Segmented Zero-Trust Architecture](#adr-007-authoritative-internal-unicast-dns-lab-hierarchy-vs-multicast-dns-mdns-in-segmented-zero-trust-architecture) *(2026-10-29)*
 - [ADR-008 Split-Horizon DNS with Wildcard Let's Encrypt via DNS-01 for Zero-Leak Internal HTTPS](#adr-008-split-horizon-dns-with-wildcard-lets-encrypt-via-dns-01-for-zero-leak-internal-https) *(2026-10-29)*
+- [ADR-009 Dedicated Native LXC Architecture for Centralized Automation (n8n) and Diagramming (Mermaid) with Zero-Docker Footprint](#adr-009-dedicated-native-lxc-architecture-for-centralized-automation-n8n-and-diagramming-mermaid-with-zero-docker-footprint) *(2026-11-03)*
+- [ADR-010 Activating the Management Bots Zone (vmbr6) and Hosting the Downloader Bot in an Unprivileged LXC with Nested Docker](#adr-010-activating-the-management-bots-zone-vmbr6-and-hosting-the-downloader-bot-in-an-unprivileged-lxc-with-nested-docker) *(2026-12-02)*
 
 ---
 
@@ -695,3 +697,60 @@ The user required spinning up **n8n** and **Mermaid Live Editor** with strict ar
 - Both services inherit encrypted zero-trust Tailscale remote access via the hypervisor's NAT masquerade and MagicDNS configuration.
 
 
+
+
+---
+
+## ADR-010: Activating the Management Bots Zone (`vmbr6`) and Hosting the Downloader Bot in an Unprivileged LXC with Nested Docker
+
+- **Date:** 2026-12-02
+- **Status:** Approved & Implemented (torrent stack pending VPN credentials). Follow-ups: `fwd_bots_lan` is **kept** until egress is redesigned (decision 2026-12-02); Terraform `startup` drift fixed in code (apply awaits approval); `bots` zone now in IaC.
+- **Scope:** Router wiring of `vmbr6`, isolation model for bots, container privilege model for [Project 16](../projects/16-telegram-downloader-bot/README.md), and how it interacts with Project 09 (bot hub). Build log: [EXP-004](../projects/16-telegram-downloader-bot/experiments/004-downloader-bot-deployment.md).
+
+---
+
+### 1. Context & Decision Drivers
+1. ADR-002 reserved `vmbr6` (`10.60.60.0/24`) for bots and ADR-004 created the bridge, but it had **no ports and no router interface**: nothing placed there could reach a gateway.
+2. The downloader spec requires a **torrent kill switch** that works by putting the torrent aria2 container in gluetun's network namespace (`network_mode: service:gluetun`). That needs Docker.
+3. The bot handles **untrusted URLs** and downloads arbitrary content, so it must not be able to reach any internal zone, even through redirects.
+4. ADR-009 set a "zero-Docker LXC" rule for n8n and Mermaid. That rule was scoped to those two services' memory budget and was not meant as a global ban.
+
+---
+
+### 2. Decisions
+
+#### 2.1 `vmbr6` becomes the OpenWrt zone `bots` (default-deny)
+- VM 100 gets `net6` on `vmbr6` → `eth6` → `network.bots` `10.60.60.1/24`. Zone `bots`: `input REJECT`, `forward REJECT`, `output ACCEPT`.
+- **Allowed:** forwarding `bots → wan`; Pi-hole DNS (`192.168.1.135:53`); ping to the gateway; admin SSH/ping **into** `bots` only from `192.168.1.2` (Proxmox) and `192.168.1.197` (workstation).
+- **Blocked:** an explicit `Reject-Bots-To-Private-Nets` rule (RFC1918, `100.64.0.0/10`, `169.254.0.0/16`) sits ahead of the WAN forwarding, so even a redirect to a private address dies at the router. The router, not the application, is the real SSRF backstop because aria2, yt-dlp and gallery-dl follow redirects themselves.
+- Rollback material was taken first (router tarball, VM 100 conf).
+
+#### 2.2 Unprivileged LXC with `nesting` + `keyctl` + `/dev/net/tun`
+- LXC 255 stays **unprivileged** (host uid 100000+). Docker runs inside it only for gluetun and the torrent aria2.
+- This is a **scoped exception** to the ADR-009 zero-Docker preference, justified by the kill-switch requirement. Nothing else in the container uses Docker; the Docker socket is never mounted into any service.
+- Trade-off accepted: `keyctl` and a TUN device widen the container's attack surface compared with a plain LXC. Mitigations: unprivileged mapping, `no-new-privileges` in the Docker daemon, the zone isolation above, and the bot running as unprivileged user `dl` under `ProtectSystem=strict`.
+
+#### 2.3 Two separate proxy paths
+`[telegram] proxy` applies only to the Telegram client; `[downloads] proxy` is separate and empty by default; proxy environment variables are scrubbed from every downloader subprocess. This prevents downloads from silently riding the Telegram proxy.
+
+#### 2.4 Hub integration via a signed webhook, delivery deferred
+The bot already signs events (HMAC-SHA256). Delivery to n8n additionally needs a **dedicated pinhole `bots → 10.10.10.10:443`** (`nginx-safe`) and the Project 09 Phase 2 receiver. The pinhole is deliberately **not** added until the receiver exists, to keep the zone as closed as possible.
+
+#### 2.5 Settings kept outside Terraform
+`keyctl` is `root@pam`-only and the provider has no device passthrough, so `features` and `dev0` are applied once with `pct set` and ignored by Terraform.
+
+---
+
+### 3. Consequences & Known Risks
+- **Decision (2026-12-02): keep `fwd_bots_lan`.** The live router has a `bots → lan` zone forwarding, neutralised by the private-nets reject rule (verified by probing). Two earlier attempts to remove it broke the container's internet and were rolled back, so it stays until egress (including the Pi-hole DNS path) is redesigned. Reordering or deleting the reject rule would expose the home LAN, so its position is now enforced by a unit test (`iac/tests/test_firewall_bots.py`) and by the IaC render order.
+- **Resolved in code (2026-12-02): Terraform drift.** `startup` blocks are declared for the five containers; `terraform plan` shows no resource changes. `apply` has not been run and still needs approval.
+- **Done (2026-12-02): router IaC.** The `bots` network, zone and rules are defined in `iac/firewall_bots.py` and applied by `iac/tasks/router_vm_openwrt.py` (role `virtual_router`, OpenWrt VM 100). A golden-file test pins the render to the live router; `iac/bots-fw-check.sh` reports drift read-only. The VM's other zones are still not in IaC.
+- **Done: hub delivery** (pinhole above plus the n8n receiver, verified 2026-12-02).
+- `eth6` is now taken by `bots`; the USB fiber dongle's device name must be re-checked when it is plugged in (noted in `inventory.md`).
+
+### Addendum (2026-12-02): Hub Pinhole `bots → nginx-safe:443`
+
+- **Decision:** Add exactly one rule, `Allow-Bots-To-Nginx-Safe-HTTPS`: `10.60.60.10` (downloader bot) → `10.10.10.10:443` (`nginx-safe`), `tcp`, zone `bots → safe_internal`, placed **above** `Reject-Bots-To-Private-Nets`. It exists so the bot can deliver HMAC-signed alerts to `https://n8n.snowfox.live/webhook/notify` (Project 09 Phase 2). `fwd_bots_lan` and `fwd_bots_wan` are unchanged.
+- **Why this shape:** single source IP, single destination, single port; the rest of `10.10.10.0/24`, `vmbr7` and the home LAN stay unreachable. Verified from inside the container: allowed path HTTP 200 (verified TLS); `10.10.10.10:80`, `10.10.10.25:5678`, `10.10.10.35:8080` and `10.70.70.10:5432` refused; internet egress unchanged.
+- **Residual risk:** the n8n vhost on `nginx-safe` proxies all of `/`, so a compromised bot container can reach the n8n **login page**, not just the webhook. Mitigation to consider: an nginx `location` that only allows `10.60.60.10` to `/webhook/notify`.
+- **IaC:** the `bots` zone and this rule are now declared in `iac/firewall_bots.py` (`pinhole_bots_hub`, above the reject rule, enforced by test). The live router already matched; the first pyinfra run is expected to be a no-op (backup of the pre-pinhole config: `/etc/config/firewall.bak-pre-hubpinhole`).

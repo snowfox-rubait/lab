@@ -33,8 +33,48 @@ All active bots across the homelab infrastructure and their execution environmen
 | **archNotificationBot** | [@archnotificationbot](https://t.me/archnotificationbot) | `8961407885` | Workstation (`rubait` / HP EliteDesk) | `vmbr0` (Home LAN / Workstation) | Outbound HTTPS REST | Workstation OS events, pacman updates, backup & EDR alert dispatch ([Project 10](../10-workstation-av-edr-stack/README.md)). |
 | **miuroutinebot** | [@miuroutinebot](https://t.me/miuroutinebot) | `9131553264` | Cloudflare Edge Worker + GitHub Actions | Serverless Edge (`routine.snowfox.live`) | Webhook (`https://routine.snowfox.live/webhook`) | MIU class routine monitor, timetable diffing & ephemeral schedule lookups ([Project 15](../15-miuroutine-automation/README.md)). |
 | **SMS Forwarder** | [@sms_forwarder_69_bot](https://t.me/sms_forwarder_69_bot) | `8947700347` | Mobile Node (Realme P1 5G) | Cellular / Mobile Client | Outbound HTTPS REST | MacroDroid regex-filtered SMS/2FA dispatch from mobile device to private admin chat. |
-| **downloader** | [@downloader96bot](https://t.me/downloader96bot) | `8894570093` | Proxmox Host / LXC Container | `vmbr6` (`10.60.60.0/24`) or Workstation | Outbound HTTPS Long-Polling (`getUpdates`) | Remote media/file download dispatch into local storage pipeline ([Project 16](../16-telegram-downloader-bot/README.md)). |
+| **downloader** | [@downloader96bot](https://t.me/downloader96bot) | `8894570093` | Debian 13 unprivileged LXC 255 (`downloader-bot`) | `vmbr6` (`10.60.60.0/24`, `10.60.60.10`) | Outbound HTTPS Long-Polling (`getUpdates`) | 🟢 Deployed. Remote media/file download dispatch into local storage pipeline ([Project 16](../16-telegram-downloader-bot/README.md)). |
 | **OpenWrt Remote Bot** | *Provisioned per spec* | *TBD* | TP-Link Archer C6 v3 / n8n Bridge | `vmbr0` / Local LAN | Outbound HTTPS Long-Polling (`getUpdates`) | Out-of-home router network management, Wi-Fi allowlist join requests ([Project 06](../06-openwrt-telegram-bot/README.md)). |
+
+### 📡 Downloader Bot Alert Contract
+
+The downloader bot ([Project 16](../16-telegram-downloader-bot/README.md)) already implements the **sender** half of the hub. When `[hub] webhook_url` is set in its config it POSTs one JSON event per incident. **This is the contract the Phase 2 receiver must accept:**
+
+```
+POST <webhook_url>
+Content-Type: application/json
+X-Signature: sha256=<hex HMAC-SHA256 of the raw request body, key = DLBOT_HUB_HMAC>
+
+{"source":"downloader-bot","kind":"failed|quarantined|disk-low|vpn-down","text":"<redacted, <=500 chars>","ts":1764678000,
+ "job":{"id":12,"adapter":"aria2","target":"host/path (secrets stripped)","state":"failed"}}     // "job" only when relevant
+```
+
+| `kind` | Sent when |
+| :--- | :--- |
+| `failed` | a job ends `failed` (retries exhausted, stalled, disk floor, timeout) |
+| `quarantined` | the post-download scan moved a job to `/srv/downloads/.quarantine/` |
+| `disk-low` | a job is held for lack of space or stopped at the hard floor |
+| `vpn-down` | the gluetun tunnel went down (torrents are held, nothing can leak) |
+
+**Network prerequisite:** the downloader lives in the default-deny `bots` zone (`vmbr6`). Delivery needs a dedicated router pinhole `bots → 10.10.10.10:443` (`nginx-safe`). **Created and verified 2026-12-02** as `Allow-Bots-To-Nginx-Safe-HTTPS` (see ADR-010 addendum). See [Project 16 §10](../16-telegram-downloader-bot/README.md#-10-bot-hub-integration).
+
+**Receiver requirements (Phase 2):** verify `X-Signature` against the raw body with a constant-time compare and reject mismatches, drop events older than ~5 minutes (`ts`) to limit replay, and forward `text` to the admin chat with an inline *Open /status* style button. Never log the secret. The secret is generated per bot by `install.sh` and lives only in the bot's `/etc/dlbot/secrets.env` and the receiver's credential store.
+
+### 🛠️ Phase 2 Receiver Workflow (Downloader Alerts)
+
+- **File:** [`workflows/downloader-notify.workflow.json`](workflows/downloader-notify.workflow.json). In n8n: "Hub: Downloader Bot Alerts (signed webhook)", fixed ID `dlbotNotify00001` (re-importing overwrites it).
+- **Endpoint:** `POST https://n8n.snowfox.live/webhook/notify` (production URL; the workflow must be **active**).
+- **Flow:** Webhook (`rawBody` on, responds via node) → *Extract Raw Body* → Crypto **HMAC-SHA256** → *Verify Signature & Event* (constant-time compare, ≤ 8 KiB, `source = downloader-bot`, `kind` allowlist, `ts` within ±300 s) → IF verified → *Format Message* (control characters stripped, plain text) → Telegram `sendMessage` with an "Open downloader bot" URL button → `200 {"ok":true}`. Any failed check → `401 {"ok":false}` with no detail and nothing sent.
+- **Placeholders in the repo file (never commit real values):** `__HUB_HMAC__` (HMAC secret) and `__ADMIN_CHAT_ID__` (numeric admin chat ID). The Telegram credential ("Hub Alert Bot") is created in the n8n UI; credentials are not part of the export.
+- **Known deviation:** the HMAC secret lives in the Crypto node's parameter, i.e. **plaintext in the workflow row in `n8n_db`**, because the Crypto node cannot read credentials and Code nodes cannot use `crypto`/`$env` in n8n 2.x (details in [common-troubles](../../knowledge/common-troubles.md)). It is never in Git.
+- **Install / re-import procedure** (secret injected on the host, never printed, then shredded):
+  1. Copy the template to `/dev/shm` on the Proxmox host (`umask 077`) and substitute `__HUB_HMAC__` with the value of `DLBOT_HUB_HMAC` read from LXC 255's `/etc/dlbot/secrets.env`.
+  2. `pct push 240 <file> /tmp/notify.json --perms 0600`, then `pct exec 240 -- chown n8n:n8n /tmp/notify.json`.
+  3. Import as in `common-troubles.md` (user `n8n`, `n8n.env` loaded, heap cap, `timeout 150`).
+  4. In the editor: set the Telegram credential and `chatId` on *Send to Admin Chat*, then **activate**. `shred -u` all temporary copies.
+- **Verifying it:** send a correctly signed event (HMAC-SHA256 of the exact body, header `X-Signature: sha256=<hex>`) and a forged one; expect 200 and 401. Because the Telegram node continues on error, **confirm delivery from the execution record** (`message_id`), not from the HTTP status.
+- **Never** add a Telegram Trigger node or call `setWebhook`/`getUpdates` with the downloader bot's token; `dlbot` long-polls it.
+- **Rotating the secret:** change `DLBOT_HUB_HMAC` in `secrets.env` **and** the Crypto node, then restart `dlbot`.
 
 ### 🌐 Network Zoning Principles for Bots:
 * **Server-Hosted Bots (`vmbr6` - `10.60.60.0/24`):** Local daemons running on Proxmox (like the downloader bot or central dispatcher) reside in the isolated **Management Bots Zone**. Default firewall policy drops all traffic toward internal safe zones, allowing only outbound HTTPS NAT egress and audited firewall pinholes.
@@ -97,6 +137,6 @@ When a breach is detected by Project 08, Project 09 formats and dispatches the i
 ## 📋 5. Roadmap & Future Capabilities
 
 - [x] **Phase 1: Bot Token & Chat Registry:** Bot accounts inventoried, tokens isolated into gitignored `.env`, and network execution zones categorized.
-- [ ] **Phase 2: Alert Dispatch Webhook:** Create standardized HTTP REST webhook (`POST /api/notify`) in n8n for lightweight curl notifications from any homelab script.
+- [x] **Phase 2: Alert Dispatch Webhook:** Create standardized HTTP REST webhook (`POST /api/notify`) in n8n for lightweight curl notifications from any homelab script. *(The downloader bot's HMAC-signed sender is already live; see [Downloader Bot Alert Contract](#-downloader-bot-alert-contract). Only the n8n receiver is missing.)* **Receiver built and verified 2026-12-02** (see [Phase 2 Receiver Workflow](#-phase-2-receiver-workflow-downloader-alerts)); the downloader bot's `webhook_url` was enabled the same day and a real-sender test event was delivered.
 - [ ] **Phase 3: Interactive Command Callbacks:** Implement Telegram interactive callback handlers for homelab state queries (`/pve status`, `/pihole stats`, `/breach status`).
 - [ ] **Phase 4: Multi-Channel Escalation:** Add fallback alerting channels (e.g., Pushover or Gotify) in case Telegram API is unreachable or rate-limited.

@@ -6,25 +6,25 @@
 
 ## 🖥️ Compute & Host Nodes
 
-| Asset Name          | Role / Function                | Hardware / Platform                 | Access Command / Details           |
-| :------------------ | :----------------------------- | :---------------------------------- | :--------------------------------- |
-| **Main PC**         | Primary Workstation / Host     | HP EliteDesk 800 G3 Mini            | Local host (`rubait`)              |
-| **Proxmox Host**    | Hypervisor Server              | ThinkPad Laptop (Intel i5 3rd Gen)  | `ssh proxmox` (`192.168.1.2`)      |
-| **Physical Router** | Main Home Gateway & Wi-Fi AP   | TP-Link Archer C6 v3 (OpenWrt)      | `ssh router` (`192.168.1.1`)       |
-| **Mobile Node**     | Mobile Companion / Automations | Realme P1 5G (Termux + MacroDroid)  | `ssh phone`                        |
-| **Virtual Router**        | Test lab & Container Gateway        | OpenWrt 25.12.6 VM (Proxmox VM 100) | `ssh openwrt-vm` (`192.168.1.129`) |
-| **Pi-hole DNS Sinkhole**  | Out-of-Band Adblock & Parental Sink | Debian 12 LXC (Proxmox LXC 205)     | Web UI: `http://192.168.1.135/admin` (`projects/07-pihole-dns-sinkhole`) |
-| **WAN Controller**        | Fail-Safe WAN Mode Dashboard        | Debian 12 LXC (Proxmox LXC 200)     | Web UI: `http://192.168.1.130` (`projects/01-dual-openwrt-routing`) |
-| **Safe Reverse Proxy**    | Internal Split-Horizon Wildcard TLS | Debian 13 LXC (Proxmox LXC 201)     | Reverse Proxy (`10.10.10.10`) (`projects/02-per-zone-nginx-proxies`) |
-| **Public Ingress Proxy**  | Cloudflare Tunnel & Public Ingress  | Debian 13 LXC (Proxmox LXC 202)     | Reverse Proxy (`10.20.20.10`) (`projects/02-per-zone-nginx-proxies`) |
-| **Central Database**      | Multi-Tenant Postgres 17 & Redis 8  | Debian 13 LXC (Proxmox LXC 210)     | Database Tier (`10.70.70.10:5432`) (`projects/12-central-database-service`) |
-| **Vaultwarden Vault**     | Self-Hosted Password Vault          | Debian 13 LXC (Proxmox LXC 220)     | HTTPS: `https://vault.snowfox.live` (`projects/03-vaultwarden-service`) |
-| **Short Link Manager**    | Private Short-Link Admin UI         | Debian 13 LXC (Proxmox LXC 225)     | Web UI: `http://10.10.10.35:8080` (`projects/13-personal-url-shortener`) |
-| **n8n Automation Engine** | Low-Code Event & Incident Engine   | Debian 13 LXC (Proxmox LXC 240)     | Web UI: `https://n8n.snowfox.live` (`projects/08-n8n-workflow-automation`) |
-| **Mermaid Diagram Server**| Diagram Editor & Renderer           | Debian 13 LXC (Proxmox LXC 245)     | Web UI: `https://mermaid.snowfox.live` (`projects/14-mermaid-diagram-server`) |
-| **Telegram Bot Hub**      | Central Alerting & Dispatcher       | Node/Python daemon (Planned)        | Bot API (`projects/09-telegram-bot-hub`) |
-| **MIU Routine Assistant**  | Class Routine Edge Assistant        | Cloudflare Worker + GitHub Actions  | `https://routine.snowfox.live` (`projects/15-miuroutine-automation`) |
-| **Telegram Downloader Bot**| Remote Media & File Downloader      | Python/daemon on `vmbr6`/host       | Bot API (`projects/16-telegram-downloader-bot`) |
+| Asset Name                  | Role / Function                     | Hardware / Platform                 | Access Command / Details                                                      |
+| :-------------------------- | :---------------------------------- | :---------------------------------- | :---------------------------------------------------------------------------- |
+| **Main PC**                 | Primary Workstation / Host          | HP EliteDesk 800 G3 Mini            | Local host (`rubait`)                                                         |
+| **Proxmox Host**            | Hypervisor Server                   | ThinkPad Laptop (Intel i5 3rd Gen)  | `ssh proxmox` (`192.168.1.2`)                                                 |
+| **Physical Router**         | Main Home Gateway & Wi-Fi AP        | TP-Link Archer C6 v3 (OpenWrt)      | `ssh router` (`192.168.1.1`)                                                  |
+| **Mobile Node**             | Mobile Companion / Automations      | Realme P1 5G (Termux + MacroDroid)  | `ssh phone`                                                                   |
+| **Virtual Router**          | Test lab & Container Gateway        | OpenWrt 25.12.6 VM (Proxmox VM 100) | `ssh openwrt-vm` (`192.168.1.129`)                                            |
+| **Pi-hole DNS Sinkhole**    | Out-of-Band Adblock & Parental Sink | Debian 12 LXC (Proxmox LXC 205)     | Web UI: `http://192.168.1.135/admin` (`projects/07-pihole-dns-sinkhole`)      |
+| **WAN Controller**          | Fail-Safe WAN Mode Dashboard        | Debian 12 LXC (Proxmox LXC 200)     | Web UI: `http://192.168.1.130` (`projects/01-dual-openwrt-routing`)           |
+| **Safe Reverse Proxy**      | Internal Split-Horizon Wildcard TLS | Debian 13 LXC (Proxmox LXC 201)     | Reverse Proxy (`10.10.10.10`) (`projects/02-per-zone-nginx-proxies`)          |
+| **Public Ingress Proxy**    | Cloudflare Tunnel & Public Ingress  | Debian 13 LXC (Proxmox LXC 202)     | Reverse Proxy (`10.20.20.10`) (`projects/02-per-zone-nginx-proxies`)          |
+| **Central Database**        | Multi-Tenant Postgres 17 & Redis 8  | Debian 13 LXC (Proxmox LXC 210)     | Database Tier (`10.70.70.10:5432`) (`projects/12-central-database-service`)   |
+| **Vaultwarden Vault**       | Self-Hosted Password Vault          | Debian 13 LXC (Proxmox LXC 220)     | HTTPS: `https://vault.snowfox.live` (`projects/03-vaultwarden-service`)       |
+| **Short Link Manager**      | Private Short-Link Admin UI         | Debian 13 LXC (Proxmox LXC 225)     | Web UI: `http://10.10.10.35:8080` (`projects/13-personal-url-shortener`)      |
+| **n8n Automation Engine**   | Low-Code Event & Incident Engine    | Debian 13 LXC (Proxmox LXC 240)     | Web UI: `https://n8n.snowfox.live` (`projects/08-n8n-workflow-automation`)    |
+| **Mermaid Diagram Server**  | Diagram Editor & Renderer           | Debian 13 LXC (Proxmox LXC 245)     | Web UI: `https://mermaid.snowfox.live` (`projects/14-mermaid-diagram-server`) |
+| **Telegram Bot Hub**        | Central Alerting & Dispatcher       | Node/Python daemon (Planned)        | Bot API (`projects/09-telegram-bot-hub`)                                      |
+| **MIU Routine Assistant**   | Class Routine Edge Assistant        | Cloudflare Worker + GitHub Actions  | `https://routine.snowfox.live` (`projects/15-miuroutine-automation`)          |
+| **Telegram Downloader Bot** | Remote Media & File Downloader      | Debian 13 LXC (Proxmox LXC 255, unprivileged) | `ssh root@10.60.60.10` (`projects/16-telegram-downloader-bot`)         |
 
 ---
 
@@ -89,7 +89,7 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Home Assistant (IoT)**    | `vmbr3` / `eth3`   | `10.30.30.1`  | Home Assistant core, Mosquitto MQTT & IoT sensors (VLAN 30 / Tailscale) |
 | **Unsafe (Online / Lab)**   | `vmbr4` *(Planned)*| `10.40.40.1`  | *Arr stack, qBittorrent (storage via host mount)              |
 | **DMZ (Direct Ingress)**    | `vmbr5` *(Planned)*| `10.50.50.1`  | Asterisk/FreePBX VoIP, Self-Hosted Mail (Fail2ban, raw ports) |
-| **Management Bots**         | `vmbr6` *(Planned)*| `10.60.60.1`  | Isolated Telegram & automation bots with audited pinholes     |
+| **Management Bots**         | `vmbr6` / `eth6`   | `10.60.60.1`  | Isolated Telegram & automation bots (LXC 255 downloader-bot live). Default-deny: internet + Pi-hole DNS out, admin SSH in from Proxmox/workstation only |
 | **Database (Data Tier)**    | `vmbr7` / `eth5`   | `10.70.70.1`  | Central Multi-Tenant DB (`10.70.70.10`: PostgreSQL 17.12, Redis 8.0.2), DBBackup sync |
 
 ---
@@ -166,7 +166,7 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Home Assistant Core** | Proxmox VM / LXC | `10.30.30.5` (`vmbr3`) | ⚪ **Planned** | Planned smart home hub with native Tailscale |
 | **Mosquitto MQTT Broker** | Proxmox LXC | `10.30.30.2` (`vmbr3`) | ⚪ **Planned** | Planned broker for ESP32/ESP8266 telemetry (`EXP-003`) |
 | **Suricata / Snort L7 DPI** | Proxmox LXC / VM | `10.50.50.10` (`vmbr5`) | ⚪ **Planned** | L7 deep packet inspection, TLS SNI filtering, and automated threat mitigation (`knowledge/security-anti-bypass-vpn-dns-defense`) |
-| **Management Bots (LXC)** | Proxmox LXC | `10.60.60.10` (`vmbr6`) | ⚪ **Planned** | Planned isolated bot container with forced-command SSH wrapper |
+| **Telegram Downloader Bot (LXC 255)** | Debian 13 LXC (unprivileged, nested Docker) | `10.60.60.10` (`vmbr6`) | 🟢 **Live** | `dlbot` + aria2 (`@downloader96bot`, outbound long-polling), yt-dlp / gallery-dl / ffmpeg, scanner + quarantine, boot `order=7`, Terraform managed (`iac/terraform/proxmox/lxc-downloader-bot.tf`). Torrent adapter (gluetun + aria2) is staged but **disabled until VPN credentials are supplied**; ownership claim is done from the phone (`projects/16-telegram-downloader-bot/runbook.md`) |
 
 ---
 
@@ -221,7 +221,7 @@ The OpenWrt VM (VM 100) interfaces are unified with the master architecture zone
 | `net3` (`virtio`) | `enp12s0.30` (VLAN 30) | `vmbr3` | `eth3` (`ha_iot`) | `10.30.30.1/24` | Isolated IoT & Home Assistant VLAN | 🟢 Live |
 | `net4` (`virtio`) | `enp12s0.100` (VLAN 100)| `vmbr100`| `eth4` (`wan_vlan`) | Dynamic PPPoE | Trunked Direct ISP PPPoE Dialer (Mode 2/3) | 🟢 Live (Metric 10) |
 | `net5` (`virtio`) | *None (Host virtual)* | `vmbr7` | `eth5` (`database`) | `10.70.70.1/24` | Dedicated Isolated Database Tier (`db-central`)| 🟢 Live |
-| `usb0` (CDC Ether) | USB 2.0 Bus Passthrough | *Direct Guest USB* | `eth6` (`wan_fiber`) | Dynamic PPPoE | Direct Fiber Dongle (Emergency Backup WAN) | ⚪ Standby |
+| `usb0` (CDC Ether) | USB 2.0 Bus Passthrough | *Direct Guest USB* | `ethN` (`wan_fiber`) | Dynamic PPPoE | Direct Fiber Dongle (Emergency Backup WAN). `eth6` is now taken by the `bots` zone, so re-check the dongle's device name when it is plugged in | ⚪ Standby |
 | *Pending* | *None (Host virtual)* | `vmbr4` | *Pending* | `10.40.40.1/24` | Unsafe Online Zone (*Arr, Torrent) | ⚪ Bridge Ready |
 | *Pending* | *None (Host virtual)* | `vmbr5` | *Pending* | `10.50.50.1/24` | Direct Protocol DMZ (Asterisk, Mail) | ⚪ Bridge Ready |
-| *Pending* | *None (Host virtual)* | `vmbr6` | *Pending* | `10.60.60.1/24` | Management Bots Zone (Telegram Bot) | ⚪ Bridge Ready |
+| `net6` (`virtio`) | *None (Host virtual)* | `vmbr6` | `eth6` (`bots`) | `10.60.60.1/24` | Management Bots Zone (downloader bot; default-deny + WAN/DNS egress) | 🟢 Live |

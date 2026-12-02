@@ -29,6 +29,19 @@
   2. For virtual machines and containers on Proxmox bridges, enable the Proxmox firewall (`pve-firewall` / `ebtables`) per interface, or segment endpoints into distinct VLANs / routed subnets.
 
 
+#### ❌ Assuming a Bridge That Exists in the Kernel Is Routed
+- **Problem:** `vmbr4`-`vmbr6` were created on Proxmox but had no ports and no OpenWrt interface, so a container placed there would silently have no gateway.
+- **Rule:** A zone is only "live" when the bridge, the router NIC, the interface, the firewall zone and the DHCP/DNS path all exist. Check each layer before provisioning a workload there.
+
+#### ❌ Leaving a Broad Zone Forwarding That Only a Reject Rule Neutralizes
+- **Problem:** The `bots` zone has a `bots → lan` forwarding (`fwd_bots_lan`). Isolation currently depends on `Reject-Bots-To-Private-Nets` staying above it in the chain. Reordering or deleting that one rule would expose the whole home LAN to a container that downloads untrusted content.
+- **Rule:** Prefer *no* forwarding over a forwarding plus a rule that cancels it. Explicit pinhole rules do not need the broad forwarding. If one exists, remove it and re-test, instead of relying on rule order.
+
+#### ❌ Documenting Firewall Posture from Intent Instead of the Effective Ruleset
+- **Problem:** The Project 16 README said "default-deny with five pinholes" while the live router also had a reject rule and an extra forwarding. Reading `uci show` or the design doc alone hides ordering and effective behaviour.
+- **Rule:** Before writing "default-deny", probe it (TCP connects from inside the zone) and read the effective rules (`nft list ruleset`), then document what the probes show.
+
+
 ---
 
 ### 2. Proxmox & Virtualization
@@ -44,6 +57,15 @@
 #### ❌ Hard-wiring physical interface names in bridge ports before verifying existence
 - **Problem:** Adding missing network cards to `/etc/network/interfaces` bridge-ports causes `ifreload -a` to fail.
 - **Fix:** Always verify present interfaces with `ip -brief link` first.
+
+#### ❌ Applying Proxmox Options by Hand and Not Mirroring Them in Terraform
+- **Problem:** `startup` boot order (and `features`/`dev0`) set with `pct set` made `terraform plan` show changes on five containers. A later `apply` would silently revert the boot ordering.
+- **Rule:** Every hand-applied option is either declared in the `.tf` file or listed in `ignore_changes` with a comment saying why. Run `terraform plan` after each manual `pct set` and expect `No changes`.
+
+#### ❌ Probing `/dev/net/tun` With BusyBox `ip tuntap`
+- **Problem:** On Alpine the BusyBox `ip` has no `tuntap` applet, so the check "fails" without saying anything about TUN availability.
+- **Fix:** Use full iproute2 or simply check the device node (`ls -l /dev/net/tun`) and start the real container.
+
 
 ---
 
@@ -116,3 +138,52 @@
 #### ❌ Assuming Internal Domain Access on Home Wi-Fi Implies Public Internet Exposure
 - **Problem:** Testing an internal branded domain (e.g. `https://n8n.snowfox.live`, `https://mermaid.snowfox.live`) without Tailscale on a home PC or phone and assuming it is accidentally exposed to the public internet because it loaded.
 - **Fix:** Understand the Split-Horizon DNS boundary. Home routers and Pi-hole intercept queries for `*.snowfox.live` locally and route directly to `10.10.10.10` over LAN. Public DNS resolvers (1.1.1.1, 8.8.8.8) return `NXDOMAIN`. To verify true public internet isolation, query external DNS (`dig @1.1.1.1 n8n.snowfox.live` or `curl -I` from cellular data with Wi-Fi and Tailscale turned OFF).
+
+
+---
+
+### 9. Documentation & Operations Hygiene
+
+#### ❌ Writing Runbook Commands From a Guessed Schema
+- **Problem:** The first Project 16 runbook contained SQLite re-claim and job-listing commands with guessed table/column names.
+- **Fix:** Copy commands from the code (`db.py`) or run them against the live DB once before they go into a runbook. The owner row lives in `meta` (`k='owner_id'`).
+
+#### ❌ Declaring a Build "Clean" Without Re-Running the Checks
+- **Problem:** A hand-over said the Terraform plan was clean; a re-run later showed five pending changes. A hand-over log also left two failed tests and an egress fix with no recorded cause.
+- **Rule:** Record the *cause* of every fix in the experiment log, and re-run `pytest`, the smoke test, `terraform plan` and the isolation probes at the start of the next session instead of trusting the summary.
+
+---
+
+### 10. Firewall Rules, Webhooks & Secret Handling
+
+#### ❌ Appending a Firewall Allow-Rule Below a Catch-All Reject
+- **Problem:** On OpenWrt/fw4 the first matching rule wins and new UCI rules land at the end of the file, underneath `Reject-Bots-To-Private-Nets`.
+- **Rule:** Insert the rule above the reject (`uci reorder`), assert the order in the same script before `uci commit`, and prove it with a positive and a negative probe afterwards.
+
+#### ❌ Treating HTTP 200 From a "Continue on Error" Workflow as Proof of Delivery
+- **Problem:** The webhook answers 200 even if the Telegram send failed, by design.
+- **Rule:** Verify the side effect itself (here: `message_id` in the execution record) and prove the negative case too (a forged signature must send nothing).
+
+#### ❌ Arming a Rollback You Haven't Confirmed Is Alive
+- **Problem:** A `nohup … &` revert started over a non-interactive SSH session was dead by the time it was needed. The change succeeded, but the safety net had silently failed.
+- **Rule:** After arming any auto-revert, check the process exists. Prefer a detached `setsid` job, or hold a second session open.
+
+#### ❌ Polling or Re-Registering a Bot Token Another Process Owns
+- **Problem:** `getUpdates` against the live bot returns nothing and risks stealing updates or 409 conflicts; `setWebhook` or a Telegram Trigger node would break the bot's long-polling outright.
+- **Rule:** Only use *send* calls with a token whose bot is polled elsewhere. Read state (owner ID) from the owning service's own store.
+
+#### ❌ Passing Secrets Through Command Lines or Leaving Temp Copies
+- **Problem:** Anything on a command line is visible in `ps`, and "temporary" files outlive the task.
+- **Rule:** Generate secrets on the host in `/dev/shm` (`umask 077`), move them with `pct push` or stdin, compare **fingerprints** (truncated `sha256`) instead of values, and `shred -u` every copy. Never print a secret, even to confirm it.
+
+#### ❌ Testing a Security Check With a Harness That Shortcuts the Real Flow
+- **Problem:** A "tampered body" test was accepted because the harness reused the HMAC computed before the edit. In the real workflow the Crypto node recomputes it from the received bytes, so the real flow rejected it.
+- **Rule:** When a test passes something it should have failed, suspect the harness first, then rebuild the test to mimic the real data flow before concluding anything. Re-run it before trusting either result.
+
+#### ❌ Guessing Table Names Instead of Listing Them
+- **Problem:** `credential_entity` does not exist; the table is `credentials_entity`.
+- **Rule:** `\dt` (or `\d <table>`) first, then query. Same lesson as the guessed-schema runbook entry above.
+
+#### ❌ Assuming a Documented Secret Location Is Technically Possible
+- **Problem:** Project 09 said the HMAC secret would live only in n8n's credential store; the Crypto node cannot read credentials, so the secret ended up in the workflow parameters.
+- **Rule:** Prove a security design's storage claim against the actual node/API before writing it into a spec, and record any deviation the moment it is found (see `common-troubles.md`).

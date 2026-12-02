@@ -180,6 +180,10 @@ To eliminate startup race conditions (where applications crash because their gat
 | **5** | `245` | `mermaid` | LXC | `0s` | **Diagram Server:** Static/SvelteKit diagram editor behind `nginx-safe`. |
 | **6** | `205` | `pihole-oob` | LXC | `0s` | **DNS Sinkhole:** Starts out-of-band DNS filtering on `vmbr0`. |
 | **6** | `200` | `wan-controller`| LXC | `0s` | **Management Scripts:** Lightweight Python/Nginx failover API. |
+| **7** | `255` | `downloader-bot`| LXC | `0s` | **Downloader Bot (Project 16):** Needs the router's `bots` zone (`vmbr6`/`eth6`) for egress and Pi-hole for DNS, so it boots last. Declared in Terraform (`lxc-downloader-bot.tf`); equivalent to `pct set 255 --startup order=7,up=0`. |
+
+> [!NOTE]
+> On 2026-12-02 the live `pct config` showed `205` at `order=5` and `202` at `order=4,up=5`, which differs from the table above. Re-verify with `pct config <id> | grep startup` before relying on the exact order of those two.
 
 For deep post-mortem analysis of startup timing, masquerade edge cases, and historical fixes, refer to [troubleshooting-and-post-mortem.md](troubleshooting-and-post-mortem.md).
 

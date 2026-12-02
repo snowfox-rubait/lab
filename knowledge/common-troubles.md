@@ -453,3 +453,176 @@ Do not rely on the laptop's internal `rtcwake` hardware timer for waking from S5
 
 
 
+
+
+---
+
+## 🕳️ New LXC on `vmbr4`/`vmbr5`/`vmbr6` Has No Gateway or Internet (Bridge Exists, Nothing Routes It)
+
+### Symptoms:
+- Container created on a bridge from the planned zone list boots fine but cannot ping its configured gateway; no DNS, no internet.
+- On the Proxmox host the bridge shows no ports.
+
+### Root Cause:
+`vmbr4`-`vmbr6` were created in the host kernel (ADR-004) but were never attached to the OpenWrt VM. A Linux bridge with no uplink is just an isolated switch: there is no router interface at the configured gateway address.
+
+### Resolution:
+Wire the bridge into VM 100 first (this is how `vmbr6` was done, see [EXP-004](../projects/16-telegram-downloader-bot/experiments/004-downloader-bot-deployment.md)):
+1. Take rollback copies: router config tarball and `cp /etc/pve/qemu-server/100.conf /root/vm100-pre-<bridge>-<date>.conf`.
+2. Hot-plug a vNIC: `qm set 100 --net6 virtio,bridge=vmbr6`.
+3. In OpenWrt create the interface on the new `ethN`, a firewall zone, forwarding to `wan`, and only the pinholes the zone needs.
+4. Check the NIC name first: the USB fiber dongle is also numbered `ethN` and the names can collide.
+
+---
+
+## 🐳 `docker: command not found` After `apt install docker.io` on Debian 13
+
+### Symptoms:
+- `dockerd` is running (`systemctl status docker` is active) but the `docker` command does not exist.
+
+### Root Cause:
+On Debian 13 the CLI is a separate package (`docker-cli`) and is not pulled in by `docker.io`.
+
+### Resolution:
+`apt install docker.io docker-cli docker-compose`. Already part of `projects/16-telegram-downloader-bot/deploy/provision.sh`.
+
+---
+
+## 🌍 `apt`/`curl` Hang or Time Out in a Zone Without IPv6 (Pi-hole Returns AAAA Records)
+
+### Symptoms:
+- Name resolution works, but connections stall for a long time before falling back, or fail outright, from containers in `vmbr6`.
+
+### Root Cause:
+Pi-hole answers with AAAA records, but the zone has no IPv6 route. Clients try IPv6 first.
+
+### Resolution:
+`provision.sh` disables IPv6 via sysctl, prefers IPv4 in `/etc/gai.conf` (`precedence ::ffff:0:0/96 100`) and forces apt over IPv4 (`Acquire::ForceIPv4`).
+
+---
+
+## 🧩 Docker Inside an Unprivileged LXC: Needs `keyctl` and TUN, and Terraform Can't Set Them
+
+### Symptoms:
+- Docker fails to start in the container, or gluetun cannot create its tunnel.
+- `terraform apply` as the API-token user cannot set the `keyctl` feature.
+
+### Root Cause:
+`features: keyctl=1` is a `root@pam`-only setting, and the `bpg/proxmox` provider (`~> 0.60`) has no device passthrough for `/dev/net/tun`.
+
+### Resolution:
+Apply once on the Proxmox host (`pct set 255 --features nesting=1,keyctl=1`, `pct set 255 --dev0 /dev/net/tun,mode=0666`), and keep `features` in the resource's `ignore_changes`. Don't test TUN with BusyBox `ip tuntap` (see `mistakes-to-avoid.md`); use a full iproute2 or `ls -l /dev/net/tun`.
+
+---
+
+## ♻️ `terraform plan` Wants to Remove the `startup` Boot Order of Existing LXCs (Open)
+
+### Symptoms:
+- `terraform plan` in `iac/terraform/proxmox/` reports `0 to add, 5 to change, 0 to destroy`; every change is `- startup { order = N ... }` on `downloader_bot`, `nginx_safe`, `n8n`, `mermaid` and `short_manager`.
+
+### Root Cause:
+Boot order (`pct set <id> --startup order=N,up=M`) was applied by hand and is not declared in the `.tf` files. The four older containers were not investigated further; manual `pct set` is the likely cause (**hypothesis**).
+
+### Resolution (status: **fixed in code on 2026-12-02, `apply` not run**):
+`startup { order = N  up_delay = M }` is now declared in all five `.tf` files with the live values: LXC 255 `order=7,up_delay=0`, 240 `order=4,up_delay=5`, 201 `order=5,up_delay=5`, 245 `order=5`, 225 `order=4` (a `-1` in the plan means "unset" and is omitted). `terraform fmt` and `validate` are clean and `terraform plan` shows **no resource changes** (the only diff is the new `downloader_bot_ip` output, written to state on the next apply). Re-run `terraform plan` before any apply; an apply still needs the user's explicit approval.
+
+---
+
+## 🔒 n8n CLI Import Appeared to Hang on "Acquiring database migration lock..." (Not a Stale Lock)
+
+### Symptoms:
+- A previous session reported `n8n import:workflow` hanging after printing `Acquiring database migration lock...`.
+
+### Root Cause:
+**Not reproduced; cause unknown.** That line is normal output printed by every n8n process on start-up (the running service prints it too and continues ~13 s later). On 2026-12-02 the live instance was healthy (10 h uptime, `/healthz` = 200) and `n8n_db` held no advisory locks, no ungranted locks and no stuck transaction (one idle connection, 243 migrations applied). The same CLI import then succeeded. **Hypothesis:** the earlier CLI run collided with the live instance around its start-up or hit memory pressure (LXC 240 has 1 GB and n8n itself uses ~700 MB).
+
+### Resolution:
+Check before assuming a lock (read-only, from the Proxmox host):
+```bash
+pct exec 210 -- su postgres -c "psql -d n8n_db -c \"select locktype,mode,granted,pid from pg_locks where locktype='advisory' or not granted;\" -c \"select pid,state,now()-state_change from pg_stat_activity where datname='n8n_db';\""
+```
+Import safely: run as the `n8n` user **with `/etc/n8n/n8n.env` loaded**, cap the heap and put a hard timeout on it so it can never wedge the container:
+```bash
+pct exec 240 -- timeout 150 su n8n -s /bin/sh -c 'set -a; . /etc/n8n/n8n.env; set +a; NODE_OPTIONS=--max-old-space-size=256 n8n import:workflow --input=/tmp/<file>.json'
+```
+Imported workflows arrive **inactive**; activate them in the editor. Table names differ from guesses: credentials live in `credentials_entity` (not `credential_entity`).
+
+---
+
+## 🔐 n8n 2.x Code Node Cannot Verify an HMAC (`crypto` and `$env` Are Blocked)
+
+### Symptoms:
+- Designing a signed-webhook receiver (Project 09 Phase 2): the natural approach (`require('crypto')` plus the secret from `$env`) is not available.
+
+### Root Cause:
+n8n 2.35.7 blocks Node built-ins in Code nodes and blocks `$env` by default. `/etc/n8n/n8n.env` sets neither `NODE_FUNCTION_ALLOW_BUILTIN` nor `N8N_BLOCK_ENV_ACCESS_IN_NODE`. Enabling `$env` access is not an option: the DB password is in the same process environment and every workflow could read it.
+
+### Resolution:
+Use the built-in **Crypto** node (`action=hmac`, `SHA256`, hex) and a **constant-time compare in a Code node**. The HMAC must be computed over the **raw request bytes**: enable the Webhook node's `rawBody` option and read it with `this.helpers.getBinaryDataBuffer(0,'data')`. Re-serialising the parsed JSON is wrong, because Python's `json.dumps` escapes non-ASCII as `\uXXXX` and JavaScript does not.
+
+**Known deviation:** the Crypto node cannot read n8n credentials, so the HMAC secret is a node parameter, i.e. **plaintext inside the workflow row in `n8n_db`** (and in any DB dump), not in the encrypted credential store that Project 09 originally required. Mitigations in place: the secret is never in Git (the repo template holds the placeholder `__HUB_HMAC__`), and `n8n_db` sits in the zero-egress database tier. Follow-up options: a custom node or n8n external secrets, if the exposure ever matters more.
+
+---
+
+## 📨 Webhook Returns `200` but No Telegram Message Was Sent (Continue-on-Error)
+
+### Symptoms:
+- A signed test POST returns `HTTP 200 {"ok":true}`, which looks like success.
+
+### Root Cause:
+The "Send to Admin Chat" Telegram node is set to `onError: continueRegularOutput` on purpose, so the bot always gets a reply and never retries or stalls. As a result a failed Telegram call (bad chat ID, bot not started, bad token) **still returns 200**.
+
+### Resolution:
+Confirm delivery from the execution record, not the HTTP status:
+```bash
+pct exec 210 -- su postgres -c "psql -d n8n_db -c \"select e.id,e.status,position('message_id' in d.data)>0 as delivered,position('chat not found' in d.data)>0 as chat_not_found from execution_entity e join execution_data d on d.\\\"executionId\\\"=e.id order by e.id desc limit 3;\""
+```
+A genuine send contains `message_id`; a forged-signature request produces **no** send at all (401).
+
+---
+
+## 🤖 `getUpdates` Returns Nothing for a Bot That Another Process Already Polls
+
+### Symptoms:
+- Calling `getUpdates` with the downloader bot's token to find the admin chat ID returns an empty list.
+
+### Root Cause:
+`dlbot` long-polls `getUpdates` and acknowledges updates with an offset, so another consumer sees nothing. A second poller can also steal updates or trigger HTTP 409 conflicts, and `setWebhook` would break the bot's polling completely.
+
+### Resolution:
+Do not poll the live bot's token. The owner's numeric ID is stored **in plain text** in the bot's own SQLite `meta` table (only job URLs are Fernet-encrypted). Read it read-only:
+```bash
+pct exec 255 -- python3 -c "import sqlite3; c=sqlite3.connect('file:/var/lib/dlbot/jobs.db?mode=ro',uri=True); print(c.execute(\"select v from meta where k='owner_id'\").fetchone())"
+```
+For a private chat the chat ID equals the user ID. Keep the ID out of Git (the repo workflow keeps the placeholder `__ADMIN_CHAT_ID__`). If a *separate* alert bot is used, you must `/start` it once first.
+
+---
+
+## 🧱 New OpenWrt Allow-Rule Is Shadowed by `Reject-Bots-To-Private-Nets`
+
+### Symptoms:
+- A freshly added `bots → safe_internal` ACCEPT rule would never match.
+
+### Root Cause:
+`uci add`/`uci set` appends the section at the **end** of `/etc/config/firewall`, and fw4 evaluates rules in file order. `Reject-Bots-To-Private-Nets` (RFC1918 → REJECT) sits above the new rule, so it wins. The destination zone is named `safe_internal`, not `safe`.
+
+### Resolution:
+Move the rule above the reject with `uci reorder` and assert the order before committing. The 2026-12-02 pinhole used:
+```sh
+IDX=$(uci show firewall | grep -E '^firewall\.[^.]+=' | cut -d= -f1 | awk '/^firewall\.reject_bots_private$/{print NR-1}')
+uci reorder firewall.pinhole_bots_hub=$IDX
+```
+Then `fw4 check`, reload, and probe from inside the bot container (allowed path works; sibling hosts and ports still refused).
+
+---
+
+## ⏲️ Auto-Revert Safety Net Died When the SSH Session Closed
+
+### Symptoms:
+- After applying the router rule, the armed 3-minute revert (`nohup sh -c "sleep 180; cp backup; reload" &`) was gone when it was time to disarm it (`kill: No such process`).
+
+### Root Cause:
+The background job did not survive the end of the non-interactive SSH session that started it (BusyBox `ash`, no controlling terminal). **The rule was not reverted** (it was still in the config), so the net had silently failed rather than fired.
+
+### Resolution:
+Do not trust a backgrounded revert that you have not checked. Start it detached and verify it is alive before the risky step (for example `setsid sh -c '...' >/dev/null 2>&1 </dev/null &` then `ps | grep "[s]leep 180"`), or keep a second SSH session ready to restore `/etc/config/firewall.bak-<name>` by hand.

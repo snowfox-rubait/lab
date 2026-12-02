@@ -181,6 +181,7 @@ flowchart TD
             %% Dedicated Management Bots Zone
             subgraph ZoneBots["Management Bots Zone - vmbr6 (10.60.60.0/24)"]
                 direction TB
+                Downloader["🟢 LXC 255: downloader-bot (10.60.60.10)<br/>@downloader96bot (outbound long-polling)<br/>yt-dlp / aria2 / gallery-dl job queue<br/>Torrents via gluetun VPN (pending credentials)<br/>(unprivileged, egress-only)"]
                 Telegram["⚪ Telegram Bots Hub<br/>Router Admin & Vaultwarden Bot (Planned)"]
             end
         end
@@ -191,7 +192,7 @@ flowchart TD
         OpenWrt <-->|eth3: vmbr3| ZoneHA
         OpenWrt <-->|Pending: vmbr4| ZoneUnsafe
         OpenWrt <-->|Pending: vmbr5| ZoneDMZ
-        OpenWrt <-->|Pending: vmbr6| ZoneBots
+        OpenWrt <-->|eth6: vmbr6| ZoneBots
         OpenWrt <-->|eth5: vmbr7| ZoneDB
 
         %% Inter-bridge Database Pinholes
@@ -323,6 +324,9 @@ flowchart TD
 - **Directory:** `projects/16-telegram-downloader-bot/`
 - **Documentation:** [Telegram Media & Content Downloader Bot Architecture](projects/16-telegram-downloader-bot/README.md)
 - **Associated Bot:** `@downloader96bot` (ID: `8894570093`)
-- **Status:** 🟡 Under Active Development / Architecture Blueprint
+- **Runbook:** [Downloader Bot Operations Runbook](projects/16-telegram-downloader-bot/runbook.md)
+- **Experiments:** [EXP-004: Downloader Bot Deployment (LXC 255) & Activation of the vmbr6 Bots Zone](projects/16-telegram-downloader-bot/experiments/004-downloader-bot-deployment.md) *(SUCCEEDED; owner claim, VPN and hub pending)*
+- **Decision Record:** [ADR-010: Bots Zone Activation & Unprivileged LXC with Nested Docker](knowledge/architecture-decisions.md#adr-010-activating-the-management-bots-zone-vmbr6-and-hosting-the-downloader-bot-in-an-unprivileged-lxc-with-nested-docker)
+- **Status:** 🟢 Deployed (Proxmox LXC 255 `downloader-bot`, `10.60.60.10` on `vmbr6`, unprivileged). Torrent adapter stays disabled until VPN credentials are supplied; hub webhook waits on Project 09 Phase 2.
 - **Covers:** Remote media and content download job dispatcher via outbound Telegram long-polling (`getUpdates`), storage tier isolation (`/mnt/storage/downloads`), strict numeric ID allowlisting, and zero-inbound-port quarantine architecture.
 

@@ -23,10 +23,12 @@
 - 📐 **Architectural Decision Records:**
   - [ADR-005: Out-of-Band Pi-hole & Parental Controls](../../knowledge/architecture-decisions.md#adr-005-out-of-band-pi-hole-dns-sinkhole-and-strict-fallback-parental-controls)
   - [ADR-006: Dedicated Database Tier (vmbr7) & Inter-Bridge Firewall](../../knowledge/architecture-decisions.md#adr-006-dedicated-database-tier-vmbr7-and-zero-trust-inter-bridge-firewall-hardening)
+  - [ADR-010: Bots Zone (vmbr6) Activation & Isolation Model](../../knowledge/architecture-decisions.md#adr-010-activating-the-management-bots-zone-vmbr6-and-hosting-the-downloader-bot-in-an-unprivileged-lxc-with-nested-docker)
   - [ADR-002 §1.5: MAC Allowlist Architecture](../../knowledge/architecture-decisions.md#15-wi-fi-parental-controls-via-mac-allowlist)
 - 🧪 **Experiments Log:**
   - [EXP-001: Dual OpenWrt WAN Failover with Metric Switching](experiments/001-failover-wan.md)
   - [EXP-002: Single-Cable VLAN Trunking & Multi-Mode Dual PPPoE](experiments/002-vlan-trunking.md)
   - [EXP-003: Single-Cable Multi-VLAN Trunking for Isolated IoT Wi-Fi (VLAN 30)](experiments/003-iot-vlan30-trunking.md)
+  - [EXP-004: Downloader Bot Deployment & `vmbr6` Bots Zone (router side: `net6`/`eth6`, zone `bots`, pinholes)](../16-telegram-downloader-bot/experiments/004-downloader-bot-deployment.md)
 - 🔒 **Environment Configurations:**
   - Central environment template: [Root .env.example](../../.env.example) (PPPoE credentials, DNS upstream hierarchy, hardware MAC addresses)
