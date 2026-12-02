@@ -110,6 +110,7 @@ Torrents stay **disabled** (`torrent.enabled = false`; magnets are held with a c
 | Inline picker appears | Inline mode is paused at startup (`supports_inline_queries=false`); restart `dlbot` and reopen the chat if a client cached the old bot settings. |
 | Guest reply does nothing | Guest mode is invoked by mentioning `@downloader96bot`, not `@save`; the chat must be non-secret, the caller must be the owner, and `dlbot` must have restarted so guest mode and `guest_message` polling are active. |
 | Bulk file queues fewer links than expected | The summary counts skipped duplicates, ambiguous links and large playlists; per-link prompts are suppressed in bulk mode. Caps: `limits.bulk_max_urls`, `limits.bulk_file_max_kb`. |
+| Same video queued twice | Duplicate keys are canonicalized (`www`/bare hosts and YouTube `watch`/`shorts`/`youtu.be` forms of one video share a key) and stored hashes are refreshed at startup; if two jobs still appear, check whether they are different videos/playlists or one was explicitly re-queued with **Download again**. |
 | yt-dlp says outdated / 403 | `/update`, then retry; sites change often. |
 | Docker fails to start in the LXC | Host needs `features: nesting=1,keyctl=1` and `/dev/net/tun` passthrough (section 4). |
 | Lost router access to `vmbr6` | Rollback material: `~/backups/openwrt-vm100-pre-vmbr6-20261202.tar.gz` (router) and `/root/vm100-pre-vmbr6-20261202.conf` (Proxmox host). |

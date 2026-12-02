@@ -70,6 +70,8 @@ def test_parse_save_tokens_and_message_urls():
     assert parse_save_tokens("@downloader96bot auto") == (None, None, None)
     m = {"text": "watch this", "entities": [{"type": "text_link", "url": "https://example.com/v"}]}
     assert extract_message_urls(m) == ["https://example.com/v"]
+    dup = {"text": "https://www.youtube.com/watch?v=c5TSRxrDEK8", "link_preview_options": {"url": "https://youtube.com/watch?v=c5TSRxrDEK8"}}
+    assert extract_message_urls(dup) == ["https://www.youtube.com/watch?v=c5TSRxrDEK8"]
 
 
 def test_guest_message_queues_replied_link():

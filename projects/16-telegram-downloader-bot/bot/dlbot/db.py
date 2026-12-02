@@ -56,11 +56,31 @@ def normalize_url(url: str) -> str:
         return "btih:" + h.lower()
     p = urlsplit(u)
     host = (p.hostname or "").lower()
+    raw_q = dict(parse_qsl(p.query, keep_blank_values=True))
+    yt_hosts = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
+                "youtube-nocookie.com", "www.youtube-nocookie.com"}
+    parts = [seg for seg in (p.path or "").split("/") if seg]
+    vid = None
+    if host in {"youtu.be", "www.youtu.be"} and parts:
+        vid = parts[0]
+    elif host in yt_hosts:
+        if parts[:1] == ["watch"]:
+            vid = raw_q.get("v")
+        elif len(parts) >= 2 and parts[0] in {"shorts", "live", "embed", "v"}:
+            vid = parts[1]
+    if vid and all(ch.isalnum() or ch in "_-" for ch in vid):
+        key = f"youtube:{vid}"
+        if raw_q.get("list"):
+            key += f":list:{raw_q['list']}"
+        return key
+    if host.startswith("www."):
+        host = host[4:]
+    scheme = "https" if p.scheme.lower() in {"http", "https"} else p.scheme.lower()
     port = f":{p.port}" if p.port and not ((p.scheme, p.port) in (("http", 80), ("https", 443))) else ""
     q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True)
          if not k.lower().startswith("utm_") and k.lower() not in _TRACKING]
     q.sort()
-    return urlunsplit((p.scheme.lower(), host + port, p.path or "/", urlencode(q), ""))
+    return urlunsplit((scheme, host + port, p.path or "/", urlencode(q), ""))
 
 
 class Crypto:
@@ -149,6 +169,23 @@ class DB:
         self.c.execute("PRAGMA foreign_keys=ON")
         self.c.executescript(SCHEMA)
         self.c.execute("INSERT OR IGNORE INTO meta(k,v) VALUES('schema',?)", (str(SCHEMA_VERSION),))
+        self._refresh_url_hashes()
+
+    def _refresh_url_hashes(self) -> None:
+        """Recompute stored duplicate keys after normalize_url changes."""
+        rows = self.c.execute("SELECT id,url_enc,url_hash,created FROM jobs ORDER BY id").fetchall()
+        latest: dict[str, tuple[int, float]] = {}
+        for r in rows:
+            try:
+                h = self.crypto.url_hash(self.crypto.dec(r["url_enc"]))
+            except Exception:  # noqa: BLE001 - leave undecryptable legacy rows untouched
+                h = r["url_hash"]
+            if h != r["url_hash"]:
+                self.c.execute("UPDATE jobs SET url_hash=? WHERE id=?", (h, r["id"]))
+            latest[h] = (int(r["id"]), float(r["created"]))
+        self.c.execute("DELETE FROM seen")
+        for h, (jid, ts) in latest.items():
+            self.c.execute("INSERT INTO seen(url_hash,job_id,ts) VALUES(?,?,?)", (h, jid, ts))
 
     # ---- meta -------------------------------------------------------------
     def meta_get(self, k: str, default: str | None = None) -> str | None:
