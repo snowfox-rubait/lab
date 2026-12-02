@@ -20,7 +20,7 @@ from . import ssrf
 from .adapters.base import Adapter, NeedsConfirm, capture, clean_env
 from .classify import Decision, classify, is_magnet
 from .config import human_bytes, parse_rate, render_template
-from .db import DB, TERMINAL, Job
+from .db import DB, TERMINAL, Job, normalize_url
 from .redact import redact, redact_url
 from .scheduler import Scheduler
 from .tg import Telegram, TelegramError
@@ -125,9 +125,12 @@ def job_buttons(j: Job) -> list[list[tuple[str, str]]] | None:
 def extract_urls(text: str) -> list[str]:
     """All links in text, trailing punctuation stripped, duplicates removed."""
     out: list[str] = []
+    seen: set[str] = set()
     for u in URL_RE.findall(text or ""):
         u = u.rstrip(").,;]>")
-        if u and u not in out:
+        key = normalize_url(u) if u else ""
+        if u and key not in seen:
+            seen.add(key)
             out.append(u)
     return out
 
@@ -184,12 +187,15 @@ def parse_save_tokens(text: str) -> tuple[str | None, str | None, str | None]:
 def extract_message_urls(m: dict) -> list[str]:
     """URLs from message text/caption plus Telegram link entities."""
     out: list[str] = []
+    seen: set[str] = set()
 
     def add(url: str | None) -> None:
         if not url:
             return
         u = str(url).rstrip(").,;]>")
-        if u and u not in out:
+        key = normalize_url(u) if u else ""
+        if u and key not in seen:
+            seen.add(key)
             out.append(u)
 
     for u in extract_urls(m.get("text") or ""):

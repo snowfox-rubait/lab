@@ -119,6 +119,13 @@ def test_magnet_normalisation_is_stable():
     assert a == b
 
 
+def test_youtube_host_and_form_variants_dedupe(db):
+    j = db.create_job(url="https://www.youtube.com/watch?v=c5TSRxrDEK8", display="yt", adapter="ytdlp")
+    assert db.find_duplicate("https://youtube.com/watch?v=c5TSRxrDEK8").id == j.id
+    assert db.find_duplicate("https://youtu.be/c5TSRxrDEK8?si=abc").id == j.id
+    assert normalize_url("https://www.example.com/f.bin") == normalize_url("http://example.com/f.bin")
+
+
 # ------------------------------------------------------------------ config
 def test_parse_rate():
     assert parse_rate("2M") == 2 * 1024**2 and parse_rate("off") == 0 and parse_rate("") == 0
