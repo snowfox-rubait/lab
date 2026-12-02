@@ -28,6 +28,7 @@ iac/terraform/
     ├── lxc-short-manager.tf     # LXC 225 (short-manager on vmbr1: 10.10.10.35)
     ├── lxc-n8n.tf               # LXC 240 (n8n on vmbr1: 10.10.10.25)
     ├── lxc-mermaid.tf           # LXC 245 (mermaid on vmbr1: 10.10.10.26)
+    ├── lxc-downloader-bot.tf    # LXC 255 (downloader-bot on vmbr6: 10.60.60.10, unprivileged + nested Docker)
     ├── variables.tf             # PVE endpoint, node, Debian template, SSH keys
     ├── outputs.tf               # Container IPs & identifiers
     └── terraform.tfvars.example # Proxmox credentials template

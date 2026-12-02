@@ -1,0 +1,36 @@
+[Unit]
+Description=dlbot - Telegram remote control for the download server (Project 16)
+After=network-online.target aria2-direct.service
+Wants=network-online.target aria2-direct.service
+
+[Service]
+Type=simple
+User=dl
+Group=dl
+# Token, DB key and RPC secrets. Root-owned 0600; systemd reads it, the service user never can.
+EnvironmentFile=/etc/dlbot/secrets.env
+Environment=PYTHONUNBUFFERED=1 DLBOT_ETC=/etc/dlbot DLBOT_VENV=/opt/dlbot/venv
+WorkingDirectory=/var/lib/dlbot
+ExecStart=/opt/dlbot/venv/bin/python -m dlbot run
+Restart=always
+RestartSec=5
+
+# Hardening: write access only to the download dir, state, logs and backups
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/srv/downloads /var/lib/dlbot /var/log/dlbot /var/backups/dlbot
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

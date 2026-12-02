@@ -1,0 +1,249 @@
+"""Tests: SSRF, redaction, state machine, classifier, scanner, argv construction, claim flow."""
+from __future__ import annotations
+
+import asyncio
+import os
+import stat
+import time
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from cryptography.fernet import Fernet
+
+from dlbot import classify as C
+from dlbot import ssrf
+from dlbot.adapters.aria2 import ALLOWED_OPTS, Aria2Adapter
+from dlbot.adapters.base import AdapterError, clean_env
+from dlbot.adapters.subproc import GalleryDl, ScriptAdapter
+from dlbot.adapters.ytdlp import YtDlp
+from dlbot.config import Config, DEFAULTS, parse_rate
+from dlbot.db import DB, Crypto, IllegalTransition, normalize_url
+from dlbot.redact import redact, redact_url
+from dlbot.scan import scan_job
+
+
+@pytest.fixture
+def db(tmp_path):
+    return DB(str(tmp_path / "t.db"), Crypto(Fernet.generate_key().decode()))
+
+
+@pytest.fixture
+def cfg(tmp_path):
+    import copy
+    d = copy.deepcopy(DEFAULTS)
+    for k in ("downloads", "state", "logs", "backups", "etc", "scripts"):
+        d["paths"][k] = str(tmp_path / k)
+        (tmp_path / k).mkdir()
+    return Config(d, rules=[{"domain": "example.org", "adapter": "aria2"}])
+
+
+def job(**kw):
+    base = dict(id=1, preset=None, profile=None, options={}, ext_id=None)
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+# ------------------------------------------------------------------ ssrf
+@pytest.mark.parametrize("addr", ["127.0.0.1", "10.60.60.1", "192.168.1.1", "172.16.0.5", "169.254.169.254",
+                                  "100.64.0.1", "::1", "fe80::1", "fc00::1", "0.0.0.0", "224.0.0.1"])
+def test_private_addresses_blocked(addr):
+    assert ssrf.ip_is_blocked(addr)
+
+
+def test_public_address_allowed():
+    assert not ssrf.ip_is_blocked("1.1.1.1")
+
+
+def test_scheme_and_credentials_rejected():
+    for bad in ("file:///etc/passwd", "ftp://x.org/a", "gopher://x", "http://user:pw@example.com/"):
+        with pytest.raises(ssrf.SSRFError):
+            asyncio.run(ssrf.check_url(bad))
+
+
+def test_internal_suffixes_rejected():
+    for host in ("nas.lab", "router.local", "x.internal", "localhost"):
+        with pytest.raises(ssrf.SSRFError):
+            asyncio.run(ssrf.check_url(f"http://{host}/"))
+
+
+# ------------------------------------------------------------------ redact
+def test_redacts_signed_params_and_userinfo():
+    out = redact("https://u:p@cdn.example.com/f.mp4?X-Amz-Signature=abc123&token=zzz&ok=1")
+    assert "abc123" not in out and "zzz" not in out and "p@" not in out and "ok=1" in out
+
+
+def test_redacts_bot_token_and_bearer():
+    assert "AAH" not in redact("bot 123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok")
+    assert "secretvalue123" not in redact("Authorization: Bearer secretvalue123")
+
+
+def test_display_url_has_no_query():
+    d = redact_url("https://example.com/watch?v=1&sig=SECRET")
+    assert "SECRET" not in d and d.startswith("https://example.com/watch")
+
+
+# ------------------------------------------------------------------ state machine / db
+def test_state_machine_happy_path_and_illegal(db):
+    j = db.create_job(url="https://a.com/x", display="a.com/x", adapter="aria2")
+    db.set_state(j.id, "downloading")
+    db.set_state(j.id, "scanning")
+    db.set_state(j.id, "clean")
+    with pytest.raises(IllegalTransition):
+        db.set_state(j.id, "downloading")
+    j2 = db.create_job(url="https://a.com/y", display="a.com/y", adapter="aria2")
+    with pytest.raises(IllegalTransition):
+        db.set_state(j2.id, "clean")  # queued -> clean is not allowed
+
+
+def test_failed_can_requeue_and_cancelled_too(db):
+    j = db.create_job(url="https://a.com/x", display="d", adapter="aria2")
+    db.set_state(j.id, "downloading")
+    db.set_state(j.id, "failed", error="boom")
+    assert db.set_state(j.id, "queued").state == "queued"
+
+
+def test_url_stored_encrypted_and_duplicates_found(db):
+    url = "https://cdn.example.com/f.bin?token=SECRETTOKEN&utm_source=x"
+    j = db.create_job(url=url, display="cdn.example.com/f.bin", adapter="aria2")
+    raw = db.c.execute("SELECT url_enc FROM jobs WHERE id=?", (j.id,)).fetchone()[0]
+    assert b"SECRETTOKEN" not in raw
+    assert db.get_url(j.id) == url
+    assert db.find_duplicate("https://CDN.example.com/f.bin?utm_source=zzz&token=SECRETTOKEN").id == j.id
+
+
+def test_magnet_normalisation_is_stable():
+    a = normalize_url("magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=x&tr=udp://t")
+    b = normalize_url("magnet:?dn=y&xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01")
+    assert a == b
+
+
+# ------------------------------------------------------------------ config
+def test_parse_rate():
+    assert parse_rate("2M") == 2 * 1024**2 and parse_rate("off") == 0 and parse_rate("") == 0
+    with pytest.raises(ValueError):
+        parse_rate("fast")
+
+
+# ------------------------------------------------------------------ classifier (network stubbed)
+def _stub_net(monkeypatch, head=None):
+    async def ok(url):
+        return ["93.184.216.34"]
+    monkeypatch.setattr(ssrf, "check_url", ok)
+    async def fake_head(url, proxy=None, **k):
+        return head or ssrf.HeadResult(url, 200, "text/html", None, "", 0)
+    monkeypatch.setattr(ssrf, "safe_head", fake_head)
+    monkeypatch.setattr(C, "ytdlp_matches", lambda u: "youtube.com" in u)
+    monkeypatch.setattr(C, "gallerydl_matches", lambda u: "imgur.com" in u)
+
+
+def test_classifier_order(monkeypatch, cfg):
+    _stub_net(monkeypatch)
+    run = lambda u: asyncio.run(C.classify(u, cfg))
+    assert run("magnet:?xt=urn:btih:" + "a" * 40).adapter == "torrent"
+    assert run("https://x.org/a.torrent").adapter == "torrent"
+    assert run("https://example.org/anything").adapter == "aria2"      # domain rule wins over extractors
+    assert run("https://www.youtube.com/watch?v=1").adapter == "ytdlp"
+    assert run("https://imgur.com/a/xyz").adapter == "gallerydl"
+    assert run("https://unknown.net/page").adapter == "ask"            # HTML page -> ask
+
+
+def test_classifier_head_file(monkeypatch, cfg):
+    _stub_net(monkeypatch, ssrf.HeadResult("u", 200, "application/zip", 1234, "", 0))
+    d = asyncio.run(C.classify("https://files.net/a.zip", cfg))
+    assert d.adapter == "aria2" and d.size_hint == 1234
+
+
+def test_classifier_rejects_bad_scheme(cfg):
+    with pytest.raises(ssrf.SSRFError):
+        asyncio.run(C.classify("file:///etc/passwd", cfg))
+
+
+# ------------------------------------------------------------------ adapters: argv only, no shell
+def test_ytdlp_argv_is_safe(cfg):
+    a = YtDlp(cfg)
+    hostile = "https://example.com/v; rm -rf / --exec 'id'"
+    argv = a.build_argv(job(preset="audio"), hostile, Path("/srv/downloads/1-x"))
+    assert argv[0] == "yt-dlp" and "--ignore-config" in argv and "--no-exec" in argv
+    assert "--exec" not in argv and argv[-2:] == ["--", hostile]       # URL is one element after "--"
+    assert argv[argv.index("--proxy") + 1] == ""                       # downloads never inherit a proxy
+    assert "--no-playlist" in argv
+
+
+def test_ytdlp_unknown_preset_rejected(cfg):
+    with pytest.raises(AdapterError):
+        YtDlp(cfg).build_argv(job(preset="nope"), "https://a.com", Path("/x"))
+
+
+def test_gallerydl_argv(cfg):
+    argv = GalleryDl(cfg).build_argv(job(), "https://imgur.com/a/x", Path("/d"))
+    assert "--config-ignore" in argv and argv[-2:] == ["--", "https://imgur.com/a/x"]
+
+
+def test_aria2_options_whitelisted(cfg):
+    for torrent in (False, True):
+        a = Aria2Adapter(cfg, rpc=None, torrent=torrent)
+        assert set(a.options(job(), Path("/d"))) <= ALLOWED_OPTS
+    assert "pause-metadata" in Aria2Adapter(cfg, None, torrent=True).options(job(), Path("/d"))
+
+
+def test_clean_env_has_no_proxy_or_secrets(cfg, monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://p:1"); monkeypatch.setenv("DLBOT_TOKEN", "123:abc")
+    env = clean_env(cfg)
+    assert not any("proxy" in k.lower() for k in env) and "DLBOT_TOKEN" not in env
+
+
+def test_script_must_be_registered_root_owned(cfg, tmp_path):
+    s = ScriptAdapter(cfg)
+    with pytest.raises(AdapterError):
+        s.resolve("evil.py")                                           # not registered
+    p = Path(cfg.path("scripts")) / "ok.py"; p.write_text("print(1)")
+    cfg.scripts["ok.py"] = {"path": str(p)}
+    with pytest.raises(AdapterError):                                  # owned by the test user, not root
+        s.resolve("ok.py")
+    cfg.scripts["../x"] = {"path": "/etc/passwd"}
+    with pytest.raises(AdapterError):
+        s.resolve("../x")                                              # outside scripts dir
+
+
+# ------------------------------------------------------------------ scanner
+def _mk(tmp, name, data=b"hello"):
+    d = tmp / "job"; d.mkdir(exist_ok=True)
+    (d / name).write_bytes(data)
+    return d
+
+
+def test_scan_clean_media(tmp_path, cfg):
+    d = _mk(tmp_path, "pic.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20)
+    assert scan_job(d, cfg).verdict == "clean"
+
+
+def test_scan_flags_executable_extension_magic_and_bit(tmp_path, cfg):
+    assert scan_job(_mk(tmp_path, "setup.exe"), cfg).verdict == "quarantined"
+    d = tmp_path / "job2"; d.mkdir()
+    (d / "movie.mp4").write_bytes(b"MZ\x90\x00" + b"0" * 20)           # Windows PE disguised as video
+    assert scan_job(d, cfg).verdict == "quarantined"
+    d3 = tmp_path / "job3"; d3.mkdir()
+    f = d3 / "data.bin"; f.write_bytes(b"x"); f.chmod(0o755)
+    assert scan_job(d3, cfg).verdict == "quarantined"
+
+
+def test_scan_zip_traversal_and_fake_zip(tmp_path, cfg):
+    d = tmp_path / "z"; d.mkdir()
+    with zipfile.ZipFile(d / "a.zip", "w") as z:
+        z.writestr("../../evil", "x")
+    assert scan_job(d, cfg).verdict == "quarantined"
+    d2 = tmp_path / "z2"; d2.mkdir()
+    (d2 / "b.zip").write_bytes(b"PKnotazip")
+    assert scan_job(d2, cfg).verdict == "quarantined"
+
+
+def test_scan_symlink_escape_and_bidi_rename(tmp_path, cfg):
+    d = tmp_path / "s"; d.mkdir()
+    os.symlink("/etc/passwd", d / "link")
+    assert scan_job(d, cfg).verdict == "quarantined"
+    d2 = tmp_path / "s2"; d2.mkdir()
+    (d2 / "photo\u202egpj.exe").write_bytes(b"x")
+    res = scan_job(d2, cfg)
+    assert res.renamed == 1 and not any("\u202e" in p.name for p in d2.iterdir())

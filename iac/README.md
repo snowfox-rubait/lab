@@ -28,11 +28,17 @@ iac/
 ├── inventory.py            # Target fleet inventory (.lab FQDNs, IPs, SSH aliases)
 ├── playbook.py             # Master fleet orchestration entrypoint
 ├── runner.sh               # Zero-dependency POSIX test & execution helper
+├── firewall_bots.py        # Desired `bots` zone on OpenWrt VM 100: data, renderer, rule-order invariants (no pyinfra import)
+├── bots-fw-check.sh        # Read-only drift check of the bots zone on the live VM (CHECK_ONLY, exit 0/3/4)
+├── tests/                  # pytest for firewall_bots.py + golden `uci show` snapshot of the live router
 └── tasks/
     ├── proxmox_host.py     # Proxmox VE host hardening (Fail2ban, Power Manager, KSM)
     ├── router_openwrt.py   # Physical Archer C6 OpenWrt (UCI network, strictorder, fw4)
+    ├── router_vm_openwrt.py # Core OpenWrt VM 100 (role virtual_router): `bots` zone only; other zones still manual
     ├── wan_controller.py   # LXC 200 Out-of-Band WAN Controller (systemd, Python API, Nginx)
-    └── pihole_oob.py       # LXC 205 DNS Sinkhole (.lab local records, gravity maintenance)
+    ├── pihole_oob.py       # LXC 205 DNS Sinkhole (.lab local records, gravity maintenance)
+    ├── nginx_safe.py       # LXC 201 nginx-safe reverse proxy
+    └── short_manager.py    # LXC 225 short-link manager
 ```
 
 ---
@@ -63,6 +69,12 @@ pyinfra iac/inventory.py iac/tasks/wan_controller.py
 
 # Configure Physical Router (UCI & wan-mode):
 pyinfra iac/inventory.py iac/tasks/router_openwrt.py
+
+# Converge the `bots` zone on the core OpenWrt VM (idempotent; backs up, fw4 check, auto-revert):
+pyinfra iac/inventory.py iac/tasks/router_vm_openwrt.py --limit openwrt_vm --dry   # preview
+pyinfra iac/inventory.py iac/tasks/router_vm_openwrt.py --limit openwrt_vm         # apply
+iac/bots-fw-check.sh                                  # read-only drift check, changes nothing
+python -m pytest -q iac/tests                         # rule-order + golden-file tests
 ```
 
 ### 4. Zero-Dependency POSIX Execution

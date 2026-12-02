@@ -1,0 +1,25 @@
+# aria2 (direct) - rendered by install.sh; @RPC_SECRET@ is substituted. Listens on loopback only.
+enable-rpc=true
+rpc-listen-port=6800
+rpc-listen-all=false
+rpc-allow-origin-all=false
+rpc-secret=@RPC_SECRET@
+
+dir=/srv/downloads
+input-file=/var/lib/dlbot/aria2.session
+save-session=/var/lib/dlbot/aria2.session
+save-session-interval=30
+
+continue=true
+file-allocation=none
+check-certificate=true
+disable-ipv6=true
+max-concurrent-downloads=5
+console-log-level=warn
+
+# This instance never touches BitTorrent; torrents run in the gluetun-confined container.
+enable-dht=false
+enable-dht6=false
+bt-enable-lpd=false
+enable-peer-exchange=false
+follow-torrent=false

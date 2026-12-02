@@ -1,0 +1,10 @@
+# /etc/dlbot/scripts.toml - the ONLY scripts /script can run. Referenced by name, never by path from chat.
+# A script must live under /opt/dlbot/scripts, be root-owned and not group/world-writable.
+# It runs unprivileged via prlimit with a clean environment, cwd = the job directory
+# (also $DLBOT_JOB_DIR). Fixed args below are server-side; the URL (if any) is appended after "--".
+
+[script."fetch_site.py"]
+path = "/opt/dlbot/scripts/fetch_site.py"
+needs_url = true
+args = ["--quality", "high"]
+timeout_minutes = 60

@@ -1,0 +1,277 @@
+{
+  "id": "dlbotNotify00001",
+  "name": "Hub: Downloader Bot Alerts (signed webhook)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "notify",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "name": "Notify Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "b7c1f3a2-5d4e-4f60-9a1b-3c2d1e0f9a88"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read the RAW request body: the HMAC is computed over the exact bytes the bot sent.\nlet raw = '';\ntry {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  raw = buf.toString('utf8');\n} catch (e) {\n  raw = '';\n}\nconst headers = $input.first().json.headers || {};\nreturn [{ json: { raw, sig: String(headers['x-signature'] || '') } }];\n"
+      },
+      "name": "Extract Raw Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.raw }}",
+        "dataPropertyName": "computed",
+        "secret": "__HUB_HMAC__",
+        "encoding": "hex"
+      },
+      "name": "HMAC-SHA256",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Inputs: raw (string), sig (header), computed (hex HMAC-SHA256 from the Crypto node).\nconst { raw, sig, computed } = $input.first().json;\nconst reject = (reason) => [{ json: { ok: false, reason } }];\n\nfunction ctEqual(a, b) {\n  if (a.length !== b.length) return false;\n  let d = 0;\n  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  return d === 0;\n}\n\nif (!raw || raw.length > 8192) return reject('size');\nif (!computed || !ctEqual('sha256=' + String(computed).toLowerCase(), String(sig).toLowerCase())) return reject('signature');\n\nlet ev;\ntry { ev = JSON.parse(raw); } catch (e) { return reject('json'); }\n\nconst KINDS = ['failed', 'quarantined', 'disk-low', 'vpn-down'];\nif (ev.source !== 'downloader-bot') return reject('source');\nif (!KINDS.includes(ev.kind)) return reject('kind');\nif (typeof ev.ts !== 'number' || Math.abs(Date.now() / 1000 - ev.ts) > 300) return reject('stale');\n\nreturn [{ json: { ok: true, event: ev } }];\n"
+      },
+      "name": "Verify Signature & Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1a2b3d4-0001-4000-8000-000000000001",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Verified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $input.first().json.event;\nconst icons = { failed: '\\u274c', quarantined: '\\ud83d\\udee1\\ufe0f', 'disk-low': '\\ud83d\\udcbe', 'vpn-down': '\\ud83d\\udd0c' };\nconst clean = (s) => String(s == null ? '' : s).replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, 500);\nlet m = `${icons[e.kind]} Downloader bot: ${e.kind}\\n${clean(e.text)}`;\nif (e.job) m += `\\nJob #${Number(e.job.id)} \\u00b7 ${clean(e.job.adapter)} \\u00b7 ${clean(e.job.state)}\\n${clean(e.job.target)}`;\nreturn [{ json: { message: m } }];\n"
+      },
+      "name": "Format Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "__ADMIN_CHAT_ID__",
+        "text": "={{ $json.message }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Open downloader bot",
+                    "additionalFields": {
+                      "url": "https://t.me/downloader96bot"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Send to Admin Chat",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Hub Alert Bot"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "a3f1c9d2-7b6e-4a10-8c5d-2e9f0b1a7c44"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":false}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Notify Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Raw Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Raw Body": {
+      "main": [
+        [
+          {
+            "node": "HMAC-SHA256",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HMAC-SHA256": {
+      "main": [
+        [
+          {
+            "node": "Verify Signature & Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Signature & Event": {
+      "main": [
+        [
+          {
+            "node": "Verified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verified?": {
+      "main": [
+        [
+          {
+            "node": "Format Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Message": {
+      "main": [
+        [
+          {
+            "node": "Send to Admin Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Admin Chat": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

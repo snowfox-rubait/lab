@@ -12,6 +12,11 @@ resource "proxmox_virtual_environment_container" "mermaid" {
   started       = true
   start_on_boot = true
 
+  # boot order matches the live Proxmox value
+  startup {
+    order = 5
+  }
+
   initialization {
     hostname = "mermaid"
 

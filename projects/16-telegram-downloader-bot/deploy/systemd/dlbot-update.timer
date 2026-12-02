@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly dlbot tool update (yt-dlp extractors go stale quickly)
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+RandomizedDelaySec=30min
+Persistent=true
+Unit=dlbot-update.service
+
+[Install]
+WantedBy=timers.target

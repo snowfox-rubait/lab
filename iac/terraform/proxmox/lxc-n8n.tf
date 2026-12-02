@@ -12,6 +12,12 @@ resource "proxmox_virtual_environment_container" "n8n" {
   started       = true
   start_on_boot = true
 
+  # boot order matches the live Proxmox value
+  startup {
+    order    = 4
+    up_delay = 5
+  }
+
   initialization {
     hostname = "n8n"
 

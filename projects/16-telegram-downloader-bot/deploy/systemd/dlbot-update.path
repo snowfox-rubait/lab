@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the dlbot pinned updater when /update drops a request file
+
+[Path]
+PathExists=/var/lib/dlbot/update.request
+Unit=dlbot-update.service
+
+[Install]
+WantedBy=multi-user.target

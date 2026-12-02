@@ -1,0 +1,216 @@
+---
+id: EXP-004
+title: Downloader Bot Deployment (LXC 255) & Activation of the vmbr6 Bots Zone
+date: 2026-12-02
+status: SUCCEEDED   # deployed and verified; owner claim, VPN credentials and hub receiver are still pending (see Outcome)
+project: telegram-downloader-bot
+tags:
+  - telegram
+  - downloader
+  - lxc
+  - unprivileged
+  - docker
+  - gluetun
+  - aria2
+  - yt-dlp
+  - openwrt
+  - vmbr6
+  - terraform
+---
+
+# EXP-004: Downloader Bot Deployment (LXC 255) & Activation of the `vmbr6` Bots Zone
+
+> **Provenance (read this first).** Two working sessions happened on 2026-12-02 (times UTC+6).
+> - **Session A (earlier agent, ~15:00-16:15):** built everything. It stopped midway; its progress log was handed over. Steps tagged **[A]** below are **reconstructed from that log plus artefacts on disk** and were **not re-executed**. Exact error output was not captured, so causes marked *unrecorded* are unknown, not guessed.
+> - **Session B (follow-up audit, ~16:22-16:45):** re-verified live state and fixed docs. Facts tagged **[B]** were observed directly on the live systems.
+> - **[A+B]** means Session A did it and Session B confirmed the result.
+
+---
+
+## 🎯 Objective
+Deploy the single-user Telegram downloader bot specified in [README.md](../README.md) (thin relay + server-side queue + per-tool adapters, hardened) into a **new unprivileged LXC** on Proxmox, and bring the **Management Bots Zone (`vmbr6`)** online so the container has a gateway, DNS and internet without any path to the other zones.
+
+---
+
+## 🔬 Hypothesis
+1. `vmbr6` can be attached to the OpenWrt core router (VM 100) as a new default-deny zone without disturbing the existing zones.
+2. An **unprivileged** LXC with `nesting` + `keyctl` + a passed-through `/dev/net/tun` can run Docker, which is required for the torrent kill switch (`network_mode: service:gluetun`).
+3. A Python relay + SQLite queue + adapters can be deployed as a hardened systemd service whose only network need is outbound HTTPS.
+4. Success = tests pass, services stay up, the bot reaches Telegram, and every private destination stays unreachable from the container except Pi-hole DNS.
+
+---
+
+## ⚙️ Execution & Configuration Applied
+
+### Phase 0: Router wiring of `vmbr6` **[A+B]**
+Context: Proxmox bridges `vmbr4`-`vmbr6` existed in the kernel (ADR-004) but had **no ports**, and OpenWrt had no NIC on them, so a container there would have had no gateway.
+- Backups taken **before** touching the core router: `~/backups/openwrt-vm100-pre-vmbr6-20261202.tar.gz` (router config, workstation) and `/root/vm100-pre-vmbr6-20261202.conf` (VM 100 config, Proxmox host). **[B]** Both files exist.
+- Hot-plugged a vNIC into VM 100: `net6: virtio=BC:24:11:60:60:01,bridge=vmbr6` (no reboot). **[B]** confirmed in `qm config 100`.
+- OpenWrt: `network.bots` on `eth6`, static `10.60.60.1/24`; firewall zone `bots` (`input REJECT`, `output ACCEPT`, `forward REJECT`); forwarding `bots → wan`; DNS pinhole to Pi-hole `192.168.1.135:53`; ping-gateway rule; admin SSH/ping from `192.168.1.2` and `192.168.1.197` into `bots`. **[B]** confirmed via `uci show`.
+
+### Phase 1: Container (Terraform + host) **[A+B]**
+- `iac/terraform/proxmox/lxc-downloader-bot.tf`: LXC 255 `downloader-bot`, Debian 13, `unprivileged = true`, 2 vCPU, 1536 MiB (+512 swap), 8 GB root, separate 16 GB `/srv/downloads` volume (`backup = false`), `vmbr6`, `10.60.60.10/24`, DNS Pi-hole then `1.1.1.3`.
+- Applied **once by hand on the Proxmox host** (not Terraform-managed, see Issue 9): `pct set 255 --features nesting=1,keyctl=1`, `pct set 255 --dev0 /dev/net/tun,mode=0666`, `pct set 255 --startup order=7,up=0`. **[B]** `pct config 255` shows all three.
+
+### Phase 2: Provisioning **[A+B]**
+`deploy/provision.sh` (idempotent): IPv4-only tuning, packages (`aria2 ffmpeg sqlite3 python3-venv docker.io docker-cli docker-compose` ...), service user `dl` (uid/gid 1000), directories with tight modes, Docker daemon config (`local` log driver, `no-new-privileges`).
+
+### Phase 3: Bot implementation **[A]**
+`bot/dlbot/` (~2,900 lines): `bot.py` (relay, allowlist, claim flow, commands, inline buttons), `classify.py`, `db.py` (SQLite WAL state machine), `scheduler.py` (concurrency, disk checks, watchdogs, restart recovery), `adapters/` (yt-dlp, aria2 direct+torrent via JSON-RPC, gallery-dl, custom scripts), `ssrf.py`, `redact.py`, `scan.py`, `maint.py` (backups, retention, signed hub sender), `tg.py`. Tests: `tests/test_dlbot.py`, `tests/test_scheduler.py`, `tests/smoke_server.py`.
+
+### Phase 4: Deployment **[A+B]**
+`deploy/install.sh` (idempotent; token via environment, secrets generated on the server) installs a root-owned venv at `/opt/dlbot/venv`, `dlbot.service` (user `dl`, `ProtectSystem=strict`, `NoNewPrivileges`), `aria2-direct.service`, and the update `.path`/`.service`/`.timer`. The torrent stack (`deploy/torrent/compose.yaml`: gluetun + aria2 in gluetun's network namespace) is **shipped but deliberately not started**.
+
+### Phase 5: Documentation **[A+B]**
+Session A: README rewrite to the new spec, `runbook.md`, hub contract in Project 09, inventory, resource planning, Proxmox runbook, `iac/inventory.py`. Session B: corrected the README firewall section and hub prerequisite, wrote this log, ADR-010, and the troubles/mistakes entries.
+
+---
+
+## 📊 Observations & Verification
+
+All **[B]**, 2026-12-02 ~16:25-16:45.
+
+| Check | Result |
+| :--- | :--- |
+| Unit tests (`pytest`, venv `/tmp/dlbot-venv`) | **51 passed** in 1.4 s |
+| Server-side smoke test (`smoke_server.py`, throw-away DB, real aria2 + yt-dlp) | **15/15 passed**: SSRF blocks, classifier, real download → `clean`, `.exe` → `quarantined` |
+| Services in LXC 255 | `dlbot`, `aria2-direct`, `dlbot-update.path`, `dlbot-update.timer` all `active` |
+| Bot log | `connected as @downloader96bot; owner NOT claimed`, `recovery: {}`; one transient `getUpdates: ReadTimeout` (retried after 1 s; poll timeout 50 s vs HTTP read timeout 65 s, not a defect) |
+| DB | tables present, `jobs` = 0 rows, `meta` has `schema` + `last_backup`, no `owner_id` yet |
+| Disk | `/srv/downloads` 16 GB, 15 GB free |
+| Docker | 26.1.5 installed, **no containers running** (torrent stack not started) |
+| `/dev/net/tun` | `crw-rw-rw-` present in the container |
+| Egress | `https://api.telegram.org` reachable (HTTP 302); DNS resolves through Pi-hole |
+| **Isolation from the container** | TCP connect to `192.168.1.2:22`, `:8006`, `192.168.1.1:22/443`, `192.168.1.129:22`, `192.168.1.130:443`, `192.168.1.135:80`, `192.168.1.197:22`, `10.10.10.10:80/443`, `10.70.70.10:5432` → **all refused**. Only `192.168.1.135:53` is open. |
+| Router (effective nft, `bots` chains) | order is: admin pinholes → ping → `reject_from_bots` / DNS pinhole → **`Reject-Bots-To-Private-Nets`** (RFC1918 + `100.64/10` + `169.254/16`, 15 packets rejected so far) → accept `bots → wan` → accept `bots → lan` |
+| Service hardening | `dlbot` runs as `User=dl`, `ProtectSystem=strict`, `NoNewPrivileges=yes` |
+| `terraform plan` (read-only, **not applied**) | `0 to add, 5 to change, 0 to destroy`: see Issue 17 |
+
+---
+
+## 🔬 Evidence vs. Verification Scope Matrix
+
+| Claim | Status |
+| :--- | :--- |
+| Code passes unit + smoke tests | ✅ Verified live **[B]** |
+| Services run and survive a restart of `dlbot` | ✅ Journal shows two clean stop/start cycles with recovery **[B]** |
+| Zone isolation (only Pi-hole DNS reachable) | ✅ Probed from inside the container **[B]** |
+| Bot answers Telegram messages | 🟡 **Owner is now claimed** (`meta.owner_id` present in the bot DB, verified in Session C). The user reported testing the bot by hand; that was not independently verified. |
+| Torrent adapter and **kill switch** | ❌ **Not tested.** Gluetun is not running and no VPN credentials exist. Only the shared-network-namespace mechanism was checked **[A]**. |
+| Hub webhook | ✅ **Verified end to end (Session C, 2026-12-02 17:46 UTC+6).** `webhook_url` set and `dlbot` restarted; a test event sent through the bot's own `Hub.push` crossed the pinhole and nginx-safe, was accepted by n8n and delivered to Telegram (`message_id` in execution 3). A forged signature is rejected (401). Natural triggers (real `failed`/`quarantined`/`disk-low` events) not yet observed. |
+| Reboot of the whole LXC / Proxmox host brings everything back | ❌ Not tested (`order=7,up=0` is set, unit files are `enabled`). |
+| `vzdump` backup of LXC 255 | ❌ Not tested. |
+| Terraform matches live state | ⚠️ **Does not match**, see Issue 17. |
+
+---
+
+## 🐛 Issues Encountered & Resolution
+
+### Build-time (Session A, from its progress log)
+
+1. **`vmbr6` had no uplink.** Bridges existed with no ports and OpenWrt had no interface on them. *Resolution:* asked which network to use, then wired `vmbr6` into VM 100 as zone `bots` after taking rollback backups (Phase 0). Lesson recorded in `mistakes-to-avoid.md`.
+2. **Container reachable only with the lab key; no SSH agent for the Terraform provider.** *Resolution:* point SSH at `~/.ssh/id_rsa_gemini_codeberg` explicitly; start an agent for the `terraform apply`. Admin pinhole verified (connection reached `sshd`).
+3. **`deploy/` directory did not exist.** *Resolution:* created the project tree before writing `provision.sh`.
+4. **Egress initially failed in the new zone.** The cause was **not recorded** in the log. After the router-side fix the agent reported "egress works and every private destination is still blocked". Final state verified by **[B]** (Verification table).
+5. **`docker` CLI missing on Debian 13.** Docker's daemon ran fine (overlay2 inside the unprivileged LXC) but `apt install docker.io` does not ship the CLI. *Resolution:* `docker-cli` added to `provision.sh`.
+6. **TUN check inconclusive.** Alpine's BusyBox `ip` has no `tuntap`, so the probe proved nothing. *Resolution:* retested with real iproute2; containers sharing a network namespace (the gluetun pattern) confirmed to work.
+7. **Compose `--env-file` pointed at the wrong file.** *Resolution:* header changed to `secrets.env`, where the torrent RPC secret is interpolated.
+8. **IPv6 stalls.** Pi-hole returns AAAA records but the bots zone has no IPv6 route. *Resolution:* `provision.sh` disables IPv6, prefers IPv4 in `gai.conf`, forces apt IPv4. Troubleshooting row added to the runbook.
+9. **`keyctl` and TUN cannot be set through Terraform.** `keyctl` is `root@pam`-only and provider `~> 0.60` has no device passthrough. *Resolution:* applied once with `pct set`, `features` placed in `ignore_changes`, procedure documented in the `.tf` header and runbook §4.
+10. **Code-level fixes during development.** A "sloppy retryable heuristic" in the gallery-dl adapter was rewritten. One `write_file` failed with "file not found" (agent checked what was actually on disk and re-wrote it). Early unit tests did not import `bot.py`, `scheduler.py` or `__main__.py`, so import checks, scheduler tests with a fake adapter and "already-started path" tests were added.
+11. **Two scheduler tests failed at some point.** The pytest cache still lists `test_cancel_running_job` and `test_pause_and_resume` as last-failed. Cause and fix were **not recorded**; **[B]** confirmed all 51 tests pass now.
+12. **Runbook SQL used guessed table/column names.** *Resolution:* checked against `db.py`; the re-claim command now uses the `meta` table (`k='owner_id'`). **[B]** confirmed that table exists.
+13. **Doc drift found while updating inventory.** `eth6` was already assigned to the USB fiber dongle in the router table (now `bots`), and the Proxmox runbook's boot-order table disagrees with live `pct config` for LXC 205 and 202. *Resolution:* notes added in both places; the 205/202 mismatch is **flagged, not resolved**.
+
+### Audit-time (Session B, observed live)
+
+14. **README claimed "default-deny with five pinholes" but omitted two live router items.** There is a rule `Reject-Bots-To-Private-Nets` and a forwarding `fwd_bots_lan` (`bots → lan`). *Resolution:* README §3 corrected.
+15. **Latent hazard: `fwd_bots_lan`.** A zone-level `bots → lan` forwarding means that, if the private-nets reject rule were ever removed or reordered, the container could reach the whole home LAN. It is neutralised **only** by that rule today. Why it was added is **not recorded**. *Status:* **open, not changed** (live core-router change; needs your decision). Suggested fix: delete `fwd_bots_lan` and re-test DNS, since the Pi-hole rule is an explicit rule and should not depend on it (verify, don't assume). *Decision (2026-12-02, user):* **keep it**; two removal attempts broke the container's internet and were rolled back. Redesign egress before another try.
+16. **Hub webhook can't work yet.** Delivery to n8n needs a pinhole `bots → 10.10.10.10:443` that does not exist. *Resolution:* prerequisite documented in Project 16 §10 and Project 09 README. *Status:* open (needs the pinhole and the Phase 2 n8n receiver). *Update (Session C, 2026-12-02):* pinhole `Allow-Bots-To-Nginx-Safe-HTTPS` created and verified; receiver built (see Session C below).
+17. **Terraform drift: `terraform plan` shows 5 in-place changes.** All five are the same thing: Terraform wants to **remove the `startup` block** (boot order) from `downloader_bot` (`order=7`) and from `nginx_safe`, `n8n`, `mermaid`, `short_manager` (`order=4/5`). The boot orders were set with `pct set`, outside Terraform. The four older containers' drift was **not investigated** beyond this; the likely cause is the same manual `pct set`, which is a hypothesis. **A `terraform apply` right now would wipe those boot orders.** *Status:* **fixed in code (Session D, 2026-12-02); `apply` not run.** `startup { order = N  up_delay = M }` is declared in all five resources with the live values and `terraform plan` shows no resource changes.
+18. **Router `bots` zone is not in the IaC.** `iac/tasks/router_openwrt.py` has no `bots` config; only the live router and the rollback tarball hold it. *Status:* open. *Update (Session C):* the new `pinhole_bots_hub` rule also exists only on the live router and must be added to the IaC together with the zone. *Resolved (Session D, 2026-12-02):* defined in `iac/firewall_bots.py`, applied by the new `iac/tasks/router_vm_openwrt.py` (the OpenWrt VM had **no** IaC task at all; `router_openwrt.py` only covers the physical Archer C6). Render matches the live router byte for byte; read-only drift check reports converged.
+
+### Session C (2026-12-02, hub receiver and pinhole) **[C]**
+
+**What was built:** the Project 09 Phase 2 receiver (`projects/09-telegram-bot-hub/workflows/downloader-notify.workflow.json`, imported into n8n as `dlbotNotify00001`), a rotated HMAC shared between `/etc/dlbot/secrets.env` and the workflow, and the router pinhole `Allow-Bots-To-Nginx-Safe-HTTPS` (`10.60.60.10 → 10.10.10.10:443`, tcp, before `Reject-Bots-To-Private-Nets`). Nothing committed; `terraform apply` not run; torrents/VPN untouched; `fwd_bots_lan` kept.
+
+19. **n8n CLI "hung" on `Acquiring database migration lock...`** (reported by the previous session). *Finding:* not a stale lock. The line is normal start-up output; the live instance was healthy, `n8n_db` had no advisory/ungranted locks and 243 migrations applied. A later `import:workflow` worked first time (as user `n8n`, `n8n.env` loaded, heap capped at 256 MB, 150 s timeout) with no memory spike and no outage. The original hang was **not reproduced; cause unknown** (hypothesis: collision with the live instance or memory pressure). *Resolution:* safe import recipe recorded in `common-troubles.md`.
+20. **Code node cannot do HMAC in n8n 2.35.7** (`crypto` and `$env` blocked; `n8n.env` allows neither, and allowing `$env` would expose the DB password to workflows). *Resolution:* Crypto node over the **raw body** plus a constant-time compare in a Code node. *Consequence / deviation:* the HMAC secret is a workflow node parameter, i.e. plaintext in `n8n_db`, not in the credential store the spec asked for. Accepted and documented; follow-ups in `common-troubles.md`.
+21. **Admin chat ID unobtainable via `getUpdates`** (`dlbot` already long-polls the bot). *Resolution:* read `meta.owner_id` from the bot's own DB, read-only. The ID is deliberately not stored in Git; the repo workflow keeps the placeholder `__ADMIN_CHAT_ID__`.
+22. **HMAC rotated.** The value `install.sh` generated was replaced by a fresh 32-byte random one, generated in `/dev/shm`, pushed with `pct push`, compared by fingerprint only, and shredded. `dlbot` was **not restarted** (the user was testing it), so it keeps the old value in memory until its next restart; harmless while `webhook_url` is empty. *Update:* `dlbot` was restarted at 17:46 UTC+6 after confirming the job queue was idle (only one finished job); it now uses the rotated value.
+23. **200 is not delivery.** The Telegram node is `continueRegularOutput` by design, so a failed send still returns 200. Delivery was confirmed from the n8n execution record (`message_id` present); the forged request produced no send.
+24. **Firewall ordering and zone name.** The destination zone is `safe_internal`; the new ACCEPT had to be moved above `Reject-Bots-To-Private-Nets` with `uci reorder` (verified new rule 36 < reject 37, `fw4 check` passed).
+25. **Auto-revert safety net died with its SSH session.** The armed 3-minute revert was not running when disarmed. It never fired (the rule remained), but it would not have protected the change. Tests passed, and the backup `/etc/config/firewall.bak-pre-hubpinhole` exists on the router. Lesson recorded in `mistakes-to-avoid.md`.
+26. **False "tampered body accepted" in the local test harness.** The harness reused a stale HMAC; the real flow recomputes it. Re-run with the real data flow: rejected (`signature`).
+27. **Enabling the hub.** Backed up `/etc/dlbot/config.toml` as `config.toml.bak-pre-hub` (same `root:dl 0640`, holds no secrets), set `[hub] webhook_url = "https://n8n.snowfox.live/webhook/notify"` (and corrected the stale `/api/notify` comment), restarted `dlbot` (both services active, reconnected as `@downloader96bot`, `recovery: {}`). The bot's journal shows two `getUpdates: Conflict: terminated by other getUpdates request` warnings at 11:26 UTC, which are the user's manual `getUpdates` calls clashing with the bot's long-poll; they stopped on their own and confirm the diagnosis in `common-troubles.md`. `Hub.push` swallows HTTP errors, so delivery was proven from n8n's execution record, not from the call returning.
+
+**Verification (Session C):**
+
+| Check | Result |
+| :--- | :--- |
+| n8n health (uptime, `/healthz`, locks, migrations) | ✅ 10 h up, 200, no locks, 243 migrations |
+| Workflow imported, inactive, secret injected, 9 nodes | ✅ DB row verified without printing the secret |
+| Verify-node logic: valid / forged / tampered / stale (-10 min) / unknown kind / wrong source / missing header | ✅ 1 accept, 6 reject (local test, throwaway key) |
+| Live signed POST from Proxmox host | ✅ 200, Telegram `message_id` recorded |
+| Live forged POST | ✅ 401, no message |
+| From bot container: `https://n8n.snowfox.live/healthz` | ✅ 200, verified TLS |
+| From bot container: `10.10.10.10:80`, `10.10.10.25:5678`, `10.10.10.35:8080`, `10.70.70.10:5432` | ✅ all refused |
+| Bot container internet egress; `dlbot` + `aria2-direct` after the change | ✅ 200; both active |
+| Event emitted by `dlbot`'s own sender (`Hub.push`) and delivered end-to-end | ✅ execution 3, Telegram `message_id` recorded (a deliberately triggered test event, not a natural failure) |
+
+**Still open:** DB-key backup (needs you); `terraform apply` approval; final review and commit; observe one natural alert in practice.
+
+---
+
+## 🏆 Outcome
+
+The bot, its container and the `bots` network zone are **deployed, tested and isolated as designed**, but the bot is **not usable from the phone yet** (no owner claimed) and the torrent and hub paths are untested by design.
+
+**Current state (2026-12-02 ~16:45 UTC+6)**
+
+| Item | State |
+| :--- | :--- |
+| LXC 255 `downloader-bot` | 🟢 running, unprivileged, `10.60.60.10` on `vmbr6`, `order=7,up=0` |
+| `dlbot`, `aria2-direct` | 🟢 active; `@downloader96bot` connected |
+| Owner | 🟢 claimed (verified via `meta.owner_id`) |
+| Torrent adapter / gluetun | ⚪ disabled (`torrent.enabled = false`), no VPN credentials |
+| Hub webhook | 🟢 enabled: `webhook_url` set, `dlbot` restarted 2026-12-02, real-sender test delivered |
+| Git | 🟡 nothing committed; 10 modified files plus untracked `bot/`, `deploy/`, `config/`, `experiments/`, `runbook.md`, `lxc-downloader-bot.tf` |
+
+### Session D (2026-12-02, autonomous run, no live changes) **[B]**
+
+Re-verified live state before editing anything, then closed the two IaC gaps. **Nothing was applied to the router, Proxmox or n8n; nothing committed.**
+
+| Check | Result |
+| :--- | :--- |
+| LXC 255, `dlbot`, `aria2-direct`, n8n `/healthz` | 🟢 running / active / 200; no `dlbot` warnings in the journal |
+| Router `bots` rules order (live `uci show`) | 🟢 all allows above `Reject-Bots-To-Private-Nets`; `fw4 check` passes |
+| Bot unit tests (clean venv, copy of `bot/`) | 🟢 51 passed |
+| Server-side smoke test (runbook §4, throw-away DB) | 🟢 15/15 (aria2 + yt-dlp through the real scheduler, SSRF blocks, executable quarantined) |
+| `terraform plan` (re-run) | matched the handoff: 5 in-place `startup` removals |
+| `terraform plan` after the fix | 🟢 no resource changes (new output `downloader_bot_ip` only); `fmt`, `validate` clean |
+| Router IaC render vs live `uci show` | 🟢 byte-for-byte identical (golden file `iac/tests/golden_bots_uci_show.txt`) |
+| `iac/bots-fw-check.sh` (CHECK_ONLY) on the live VM | 🟢 converged, exit 0; a deliberately tampered target reported exactly the one differing line, exit 3 |
+| `pyinfra --dry` of the new task | 🟢 loads and plans cleanly |
+| IaC tests (`python -m pytest -q iac/tests`) | 🟢 14 passed |
+
+**Findings**
+19. **The OpenWrt VM had no IaC at all.** The inventory lists `openwrt_vm` (role `virtual_router`) but no task or playbook branch used it; `router_openwrt.py` targets only the physical Archer C6. The earlier handoff text ("router IaC is `router_openwrt.py`") pointed at the wrong router. *Resolution:* new `iac/firewall_bots.py` (pure data, renderer, invariants), `iac/tasks/router_vm_openwrt.py` and a `virtual_router` branch in `iac/playbook.py`. Scope is the `bots` network, zone and rules only; the VM's other zones are still manual.
+20. **The router has no `diff` binary** (busybox build), so a first draft of the drift report printed nothing useful. *Resolution:* `showdiff` in the generated script uses `grep -vxFf`.
+21. **Apply design.** The generated script is a no-op when the live sections already match. On drift it backs up `firewall`, `network` and `dhcp`, deletes and recreates the bots sections in canonical order (so the reject rule stays last), re-verifies, runs `fw4 check`, then commits and reloads; any mismatch reverts the uncommitted change. An existing `network.bots` interface is never rewritten, only reported as drift.
+22. **Terraform `-1` values.** The plan prints `up_delay`/`down_delay = -1` for unset values. They are omitted in the `.tf` instead of written as `-1`; the re-plan confirms this is correct.
+
+**Next actions**
+- [x] Claim ownership: `ssh -i ~/.ssh/id_rsa_gemini_codeberg root@10.60.60.10 dlbot-claim`, then `/claim <code>` from the phone within 15 minutes
+- [ ] End-to-end test from Telegram: direct HTTP link, yt-dlp link, `/queue`, `/status`, `/disk`, `/health`
+- [ ] Supply VPN credentials, start the torrent stack, and **test the kill switch** (`docker stop gluetun` must cut `aria2-torrent` off)
+- [x] `fwd_bots_lan`: decision 2026-12-02 is to **keep** it (Issue 15)
+- [x] Terraform `startup` drift fixed in code (Issue 17); `terraform apply` still needs approval
+- [x] `bots` zone added to the router IaC (Issue 18)
+- [x] Hub: add the `bots → 10.10.10.10:443` pinhole and build the n8n Phase 2 receiver (Issue 16)
+- [ ] Back up `DLBOT_DB_KEY` from `/etc/dlbot/secrets.env` into Vaultwarden
+- [ ] Commit the work
+
+**Rollback:** router `~/backups/openwrt-vm100-pre-vmbr6-20261202.tar.gz`, VM 100 `/root/vm100-pre-vmbr6-20261202.conf`; the container itself is disposable (`prevent_destroy` is set in Terraform, so remove it deliberately if you ever rebuild).
+
+**Related:** [README](../README.md) · [Runbook](../runbook.md) · [ADR-010](../../../knowledge/architecture-decisions.md#adr-010-activating-the-management-bots-zone-vmbr6-and-hosting-the-downloader-bot-in-an-unprivileged-lxc-with-nested-docker) · [Project 09 hub contract](../../09-telegram-bot-hub/README.md)

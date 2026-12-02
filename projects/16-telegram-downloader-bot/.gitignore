@@ -1,0 +1,9 @@
+__pycache__/
+*.egg-info/
+build/
+.pytest_cache/
+.venv/
+# real secrets/credentials never live in the repo
+secrets.env
+gluetun.env
+profiles/*.txt

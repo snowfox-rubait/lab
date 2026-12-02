@@ -13,6 +13,10 @@ if host.data.get("role") == "hypervisor":
 elif host.data.get("role") == "physical_gateway":
     from tasks import router_openwrt
 
+# Core Virtual Routing Tier (OpenWrt VM 100): bots zone for Project 16
+elif host.data.get("role") == "virtual_router":
+    from tasks import router_vm_openwrt
+
 # Out-of-Band Controller Tier
 elif host.data.get("role") == "controller":
     from tasks import wan_controller

@@ -12,6 +12,12 @@ resource "proxmox_virtual_environment_container" "nginx_safe" {
   started       = true
   start_on_boot = true
 
+  # boot order matches the live Proxmox value
+  startup {
+    order    = 5
+    up_delay = 5
+  }
+
   initialization {
     hostname = "nginx-safe"
 

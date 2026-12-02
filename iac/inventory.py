@@ -158,6 +158,22 @@ n8n = [
     )
 ]
 
+# Telegram Downloader Bot (LXC 255 on vmbr6, unprivileged). Deployed with
+# projects/16-telegram-downloader-bot/deploy/ (provision.sh + install.sh), not by a pyinfra task.
+# No .lab DNS record exists yet, so the hostname is only a label.
+downloader_bot = [
+    (
+        "10.60.60.10",
+        {
+            "ssh_user": "root",
+            "ssh_key": "~/.ssh/id_rsa_gemini_codeberg",
+            "hostname": "downloader-bot",
+            "role": "downloader_bot",
+            "os_family": "debian",
+        },
+    )
+]
+
 # Mermaid Diagram Server (LXC 245 on vmbr1)
 mermaid = [
     (

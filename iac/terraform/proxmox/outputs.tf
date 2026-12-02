@@ -17,3 +17,8 @@ output "mermaid_ip" {
   value       = "10.10.10.26"
   description = "Mermaid Live Editor Server IP"
 }
+
+output "downloader_bot_ip" {
+  value       = "10.60.60.10"
+  description = "Telegram Downloader Bot (LXC 255, vmbr6 bots zone)"
+}

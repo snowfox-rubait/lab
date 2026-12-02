@@ -1,0 +1,3 @@
+# /etc/dlbot/profiles/<name>.toml (0600) - credentials stay on the server; chat only ever sees the profile NAME.
+# Export cookies with the Cookie-Master browser extension (Netscape format) and copy the file here.
+cookies = "example-cookies.txt"   # relative to /etc/dlbot/profiles/ (or absolute)

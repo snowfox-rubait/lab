@@ -1,0 +1,6 @@
+[Unit]
+Description=dlbot pinned updater (yt-dlp, gallery-dl)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/dlbot-update

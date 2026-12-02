@@ -1,0 +1,18 @@
+# /etc/dlbot/rules.toml - your domain rules (classifier step 2; first match wins, subdomains included).
+# adapter: ytdlp | aria2 | torrent | gallerydl     (scripts are only run via explicit /script <name>)
+# preset:  a name from [ytdlp.presets] (yt-dlp only), never raw flags
+# profile: a file name in /etc/dlbot/profiles/ (without .toml) holding cookies, referenced by name
+
+[[rule]]
+domain = "example-videos.com"
+adapter = "ytdlp"
+preset = "720p"
+
+[[rule]]
+domain = "files.example.org"
+adapter = "aria2"
+
+# [[rule]]
+# domain = "members.example.net"
+# adapter = "ytdlp"
+# profile = "example"

@@ -1,0 +1,53 @@
+# /etc/dlbot/config.toml - everything here is optional; the defaults live in dlbot/config.py.
+# Nothing in this file (or any other) can be edited from Telegram.
+
+[telegram]
+# Proxy for the TELEGRAM connection only (long polling). Downloads never use it.
+# e.g. "socks5://user:pass@host:1080" or "http://host:3128". Empty = direct.
+proxy = ""
+
+[downloads]
+# Separate proxy for downloads (empty = direct). Proxy env vars are scrubbed from every downloader.
+proxy = ""
+min_free_gb = 3.0          # refuse to start a job below this free space (plus its known size)
+hard_floor_gb = 1.0        # stop running jobs below this
+progress_edit_seconds = 7  # throttle for progress edits (keep 5-10)
+
+[limits]
+speed = ""                 # global cap, "2M" / "500K"; empty = unlimited (also: /limit 2M)
+jobs = 3                   # overall concurrency
+ytdlp = 2
+aria2 = 3
+torrent = 2
+gallerydl = 1
+script = 1
+no_progress_minutes = 20   # no progress for N minutes -> fail (dead torrents)
+max_runtime_hours = 12
+torrent_confirm_gb = 5.0   # ask before downloading bigger torrents
+playlist_confirm_items = 2
+
+[torrent]
+# Stays false until gluetun is configured (/etc/dlbot/gluetun.env) and the stack is up.
+enabled = false
+# Gluetun control-server health endpoint the scheduler polls. Pick the one your gluetun version serves:
+#   /v1/vpn/status (newer)  or  /v1/openvpn/status (OpenVPN, older)
+vpn_status_url = "http://127.0.0.1:8000/v1/vpn/status"
+
+[aria2]
+seed_ratio = 1.0
+seed_time_minutes = 30
+upload_limit = "1M"
+
+[retention]
+failed_partial_days = 3
+job_rows_days = 180
+backups_keep = 14
+
+[scan]
+clamav = false
+
+[hub]
+# Project 09 alert webhook (n8n POST /api/notify, Phase 2). Empty = disabled.
+# Events: failed, quarantined, disk-low, vpn-down. Body is HMAC-SHA256 signed (X-Signature: sha256=...)
+# with DLBOT_HUB_HMAC from secrets.env.
+webhook_url = ""
