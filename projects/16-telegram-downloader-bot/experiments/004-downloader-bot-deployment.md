@@ -227,3 +227,7 @@ Deployed branch `feat/guest-mode-capture` (commit `1e0313c`) to LXC 255 via the 
 ### Follow-up (2026-12-03, inline paused) **[C]**
 
 Inline mode is paused, not removed: `inline_query` is no longer requested in `getUpdates`, the `handle()` inline branch is commented out, `/help` no longer advertises inline mode, and startup sets `supports_inline_queries=false` so the inline picker stops interfering with guest replies. The inline implementation remains in the codebase for re-enable. Verification: 65 unit tests passed; after redeploy to LXC 255, `dlbot` and `aria2-direct` are active, the journal shows `connected as @downloader96bot; owner claimed` with `recovery: {}`, and `getMe` verified `supports_inline_queries=false` with `supports_guest_queries=true`.
+
+### Follow-up (2026-12-03, duplicate canonicalization) **[C]**
+
+Investigation found jobs #6 and #7 downloading the same YouTube video (`c5TSRxrDEK8`) because duplicate keys treated `www.youtube.com` and `youtube.com` as different hosts; jobs #4/#5 showed the same pattern for one Shorts ID. Fix: `normalize_url` now canonicalizes `www`/bare hosts and keys YouTube `watch`/`shorts`/`live`/`embed`/`youtu.be` forms by video ID (preserving playlist ID when present), extraction dedupes by that canonical key, and startup refreshes stored `url_hash` values from the encrypted URLs. Verification: 66 unit tests passed; after redeploy, jobs #4/#5 share one hash prefix and #6/#7 share one hash prefix, with `dlbot` and `aria2-direct` active. Existing duplicate files were not deleted.
