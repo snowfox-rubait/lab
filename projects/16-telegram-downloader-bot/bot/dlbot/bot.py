@@ -60,7 +60,8 @@ Ways to download:
 • Links: send one or several links in one message. Method commands also take several URLs.
 • Media: send a photo, video, GIF, document or audio file up to 20 MB. Voice, video notes and stickers are refused.
 • Bulk: send a .txt, .urls or .list file with one link per line (up to 50 links).
-• Reply: reply to a message with ytdlp, aria2c, gdl or auto to download its links or media.
+• Reply: in this chat, reply to a message with @save ytdlp, @save aria2c, @save gdl or @save auto.
+• Guest: in another chat, reply to a link with @downloader96bot ytdlp (or aria2c, gdl, auto).
 • Inline: type @downloader96bot ytdlp <url> in any chat, then tap Queue download.
 
 Job messages have buttons: Pause, Resume, Cancel and Retry where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.
@@ -166,6 +167,46 @@ def parse_inline_query(query: str) -> dict[str, Any]:
     return {"force": force, "preset": preset, "profile": profile, "urls": extract_urls(query)}
 
 
+def parse_save_tokens(text: str) -> tuple[str | None, str | None, str | None]:
+    """Method tokens for reply/guest triggers.
+
+    Accepts '@save ytdlp', '@downloader96bot save ytdlp', '@downloader96bot ytdlp'
+    and bare 'ytdlp'. Guest mode itself is invoked by the bot username; '@save'
+    is only a local trigger word in chats the bot can already see.
+    """
+    toks = (text or "").split()
+    while toks and toks[0].startswith("@"):
+        toks.pop(0)
+    if toks and toks[0].lower() == "save":
+        toks.pop(0)
+    return parse_method_tokens(" ".join(toks))
+
+
+def extract_message_urls(m: dict) -> list[str]:
+    """URLs from message text/caption plus Telegram link entities."""
+    out: list[str] = []
+
+    def add(url: str | None) -> None:
+        if not url:
+            return
+        u = str(url).rstrip(").,;]>")
+        if u and u not in out:
+            out.append(u)
+
+    for u in extract_urls(m.get("text") or ""):
+        add(u)
+    for u in extract_urls(m.get("caption") or ""):
+        add(u)
+    for key in ("entities", "caption_entities"):
+        for ent in m.get(key) or []:
+            if ent.get("type") == "text_link":
+                add(ent.get("url"))
+    preview = m.get("link_preview_options") or {}
+    if isinstance(preview, dict):
+        add(preview.get("url"))
+    return out
+
+
 def media_from_message(m: dict) -> dict[str, Any] | None:
     """Normalise Telegram media fields. Returns None when the message holds no media."""
     if m.get("photo"):
@@ -245,6 +286,10 @@ class Bot:
             await self.tg.set_my_commands(COMMAND_MENU)
         except TelegramError as e:
             log.warning("could not set command menu: %s", e)
+        try:
+            await self.tg.set_guest_mode(True)
+        except TelegramError as e:
+            log.warning("could not enable guest mode: %s", e)
         offset = int(self.db.meta_get("tg.offset") or 0) or None
         backoff = 1.0
         while not self.sched.stopping:
@@ -269,6 +314,9 @@ class Bot:
                 self.db.meta_set("tg.offset", str(offset))
 
     async def handle(self, u: dict) -> None:
+        if "guest_message" in u:
+            await self.on_guest_message(u["guest_message"])
+            return
         if "inline_query" in u:
             await self.on_inline_query(u["inline_query"])
             return
@@ -308,7 +356,7 @@ class Bot:
         urls = extract_urls(text)
         reply = m.get("reply_to_message")
         if reply and not urls and not media_from_message(m):
-            force, preset, profile = parse_method_tokens(text)
+            force, preset, profile = parse_save_tokens(text)
             if await self.handle_reply(cid, reply, force, preset, profile):
                 return
         handled = False
@@ -459,18 +507,58 @@ class Bot:
     async def handle_reply(self, cid: int, reply: dict, force: str | None,
                            preset: str | None, profile: str | None) -> bool:
         media = media_from_message(reply)
+        urls = extract_message_urls(reply)
+        if urls and (force or not media):
+            cap = int(self.cfg.g("limits.max_urls_per_message", 10))
+            for url in urls[:cap]:
+                await self.submit(cid, url, force=force, preset=preset, profile=profile)
+            if len(urls) > cap:
+                await self.tg.send(cid, f"Only the first {cap} of {len(urls)} links were processed.")
+            return True
         if media:
             return await self.handle_media(cid, media)
-        urls = extract_urls(reply.get("text") or reply.get("caption") or "")
-        if not urls:
-            await self.tg.send(cid, "Nothing downloadable in that message.")
+        if urls:
+            cap = int(self.cfg.g("limits.max_urls_per_message", 10))
+            for url in urls[:cap]:
+                await self.submit(cid, url, force=force, preset=preset, profile=profile)
+            if len(urls) > cap:
+                await self.tg.send(cid, f"Only the first {cap} of {len(urls)} links were processed.")
             return True
-        cap = int(self.cfg.g("limits.max_urls_per_message", 10))
-        for url in urls[:cap]:
-            await self.submit(cid, url, force=force, preset=preset, profile=profile)
-        if len(urls) > cap:
-            await self.tg.send(cid, f"Only the first {cap} of {len(urls)} links were processed.")
+        await self.tg.send(cid, "Nothing downloadable in that message.")
         return True
+
+    # ================================================================ guest mode
+    async def on_guest_message(self, m: dict) -> None:
+        qid = m.get("guest_query_id")
+        if not qid:
+            return
+        caller = (m.get("guest_bot_caller_user") or m.get("from") or {}).get("id")
+        if caller != self.owner:
+            self.ignored += 1
+            await self.tg.answer_guest_query(qid, "Private bot.")
+            return
+        text = (m.get("text") or m.get("caption") or "").strip()
+        force, preset, profile = parse_save_tokens(text)
+        target = m.get("reply_to_message") or m
+        urls = extract_message_urls(target)
+        if urls:
+            cap = int(self.cfg.g("limits.max_urls_per_message", 10))
+            statuses = []
+            for url in urls[:cap]:
+                statuses.append(await self.submit(self.owner, url, force=force, preset=preset, profile=profile))
+            if any(s == "prompt" for s in statuses):
+                await self.tg.answer_guest_query(qid, "Check your private chat with the bot.")
+            elif any(s == "queued" for s in statuses):
+                await self.tg.answer_guest_query(qid, "Queued. Details are in your private chat with the bot.")
+            else:
+                await self.tg.answer_guest_query(qid, "Nothing was queued. Details are in your private chat with the bot.")
+            return
+        media = media_from_message(target)
+        if media:
+            await self.handle_media(self.owner, media)
+            await self.tg.answer_guest_query(qid, "Queued. Details are in your private chat with the bot.")
+            return
+        await self.tg.answer_guest_query(qid, "Nothing downloadable in that message.")
 
     # ================================================================ inline mode
     async def on_inline_query(self, iq: dict) -> None:
