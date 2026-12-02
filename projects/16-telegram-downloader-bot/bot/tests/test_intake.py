@@ -9,7 +9,7 @@ import pytest
 
 from dlbot.adapters.base import AdapterError
 from dlbot.adapters.telegram import TelegramAdapter, safe_filename
-from dlbot.bot import COMMAND_MENU, HELP, Bot, extract_urls, is_text_document, job_buttons, media_from_message, parse_inline_query, parse_method_tokens
+from dlbot.bot import COMMAND_MENU, HELP, Bot, extract_message_urls, extract_urls, is_text_document, job_buttons, media_from_message, parse_inline_query, parse_method_tokens, parse_save_tokens
 from dlbot.config import render_template
 
 
@@ -21,6 +21,7 @@ class FakeCfg:
 class FakeTG:
     def __init__(self, file_bytes=b""):
         self.sent: list[str] = []
+        self.guest_answers: list[str] = []
         self.file_bytes = file_bytes
 
     async def send(self, cid, text, buttons=None):
@@ -29,6 +30,14 @@ class FakeTG:
 
     async def get_file_bytes(self, file_id, max_bytes):
         return self.file_bytes
+
+    async def answer_guest_query(self, guest_query_id, text):
+        self.guest_answers.append(text)
+
+
+class FakeDB:
+    def meta_get(self, key):
+        return "42" if key == "owner_id" else None
 
 
 def make_bot(tg=None):
@@ -53,6 +62,35 @@ def test_parse_inline_query():
     out = parse_inline_query("aria2c https://files.net/a.zip")
     assert out["force"] == "aria2" and out["urls"] == ["https://files.net/a.zip"]
     assert parse_inline_query("ytdlp")["urls"] == []
+
+
+def test_parse_save_tokens_and_message_urls():
+    assert parse_save_tokens("@save ytdlp 720p") == ("ytdlp", "720p", None)
+    assert parse_save_tokens("@downloader96bot save gdl") == ("gallerydl", None, None)
+    assert parse_save_tokens("@downloader96bot auto") == (None, None, None)
+    m = {"text": "watch this", "entities": [{"type": "text_link", "url": "https://example.com/v"}]}
+    assert extract_message_urls(m) == ["https://example.com/v"]
+
+
+def test_guest_message_queues_replied_link():
+    tg = FakeTG()
+    bot = Bot(FakeCfg(), FakeDB(), tg, None, {}, None)  # type: ignore[arg-type]
+    seen = []
+
+    async def fake_submit(cid, url, **kw):
+        seen.append((cid, url, kw.get("force")))
+        return "queued"
+
+    bot.submit = fake_submit  # type: ignore[method-assign]
+    msg = {
+        "guest_query_id": "g1",
+        "guest_bot_caller_user": {"id": 42},
+        "text": "@downloader96bot ytdlp",
+        "reply_to_message": {"text": "watch", "entities": [{"type": "text_link", "url": "https://example.com/v"}]},
+    }
+    asyncio.run(bot.on_guest_message(msg))
+    assert seen == [(42, "https://example.com/v", "ytdlp")]
+    assert "Queued" in tg.guest_answers[0]
 
 
 # ------------------------------------------------------------------ media
@@ -131,7 +169,7 @@ def test_job_buttons_by_state():
 
 
 def test_help_covers_every_intake_feature():
-    for phrase in ("several links", "20 MB", ".txt", "Reply:", "Inline:", "Queue download", "Pause"):
+    for phrase in ("several links", "20 MB", ".txt", "Reply:", "Guest:", "Inline:", "Queue download", "Pause"):
         assert phrase in HELP
     descriptions = {c["command"]: c["description"] for c in COMMAND_MENU}
     assert "all download options" in descriptions["help"]

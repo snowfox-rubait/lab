@@ -46,7 +46,7 @@ class Telegram:
 
     async def get_updates(self, offset: int | None) -> list[dict]:
         return await self.call("getUpdates", offset=offset, timeout=self.poll_timeout,
-                               allowed_updates=["message", "callback_query", "inline_query"])
+                               allowed_updates=["message", "callback_query", "inline_query", "guest_message"])
 
     async def send(self, chat_id: int, text: str, buttons: list[list[tuple[str, str]]] | None = None) -> dict:
         markup = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]} if buttons else None
@@ -80,6 +80,9 @@ class Telegram:
 
     async def set_my_commands(self, commands: list[dict]) -> None:
         await self.call("setMyCommands", commands=commands)
+
+    async def set_guest_mode(self, enabled: bool) -> None:
+        await self.call("setMySettings", supports_guest_queries=enabled)
 
     async def get_file(self, file_id: str) -> dict:
         return await self.call("getFile", file_id=file_id)
@@ -131,6 +134,15 @@ class Telegram:
     async def answer_inline_query(self, inline_query_id: str, results: list[dict]) -> None:
         await self.call("answerInlineQuery", inline_query_id=inline_query_id, results=results,
                         cache_time=0, is_personal=True)
+
+    async def answer_guest_query(self, guest_query_id: str, text: str) -> None:
+        result = {
+            "type": "article",
+            "id": "guest",
+            "title": "Downloader",
+            "input_message_content": {"message_text": redact(text)[:4000]},
+        }
+        await self.call("answerGuestQuery", guest_query_id=guest_query_id, result=result)
 
     async def edit_inline(self, inline_message_id: str, text: str,
                           buttons: list[list[tuple[str, str]]] | None = None) -> None:
