@@ -62,7 +62,6 @@ Ways to download:
 • Bulk: send a .txt, .urls or .list file with one link per line (up to 50 links).
 • Reply: in this chat, reply to a message with @save ytdlp, @save aria2c, @save gdl or @save auto.
 • Guest: in another chat, reply to a link with @downloader96bot ytdlp (or aria2c, gdl, auto).
-• Inline: type @downloader96bot ytdlp <url> in any chat, then tap Queue download.
 
 Job messages have buttons: Pause, Resume, Cancel and Retry where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.
 
@@ -290,6 +289,10 @@ class Bot:
             await self.tg.set_guest_mode(True)
         except TelegramError as e:
             log.warning("could not enable guest mode: %s", e)
+        try:
+            await self.tg.set_inline_mode(False)  # paused: inline picker interferes with guest replies
+        except TelegramError as e:
+            log.warning("could not pause inline mode: %s", e)
         offset = int(self.db.meta_get("tg.offset") or 0) or None
         backoff = 1.0
         while not self.sched.stopping:
@@ -317,9 +320,10 @@ class Bot:
         if "guest_message" in u:
             await self.on_guest_message(u["guest_message"])
             return
-        if "inline_query" in u:
-            await self.on_inline_query(u["inline_query"])
-            return
+        # Inline mode paused (kept for re-enable): inline_query updates are not requested.
+        # if "inline_query" in u:
+        #     await self.on_inline_query(u["inline_query"])
+        #     return
         if "callback_query" in u:
             cq = u["callback_query"]
             if cq["from"]["id"] != self.owner:
@@ -560,7 +564,8 @@ class Bot:
             return
         await self.tg.answer_guest_query(qid, "Nothing downloadable in that message.")
 
-    # ================================================================ inline mode
+    # ================================================================ inline mode (paused)
+    # Kept for re-enable; handle() no longer routes inline_query updates here.
     async def on_inline_query(self, iq: dict) -> None:
         if (iq.get("from") or {}).get("id") != self.owner:
             await self.tg.answer_inline_query(iq["id"], [])

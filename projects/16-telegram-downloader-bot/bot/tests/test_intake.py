@@ -169,7 +169,7 @@ def test_job_buttons_by_state():
 
 
 def test_help_covers_every_intake_feature():
-    for phrase in ("several links", "20 MB", ".txt", "Reply:", "Guest:", "Inline:", "Queue download", "Pause"):
+    for phrase in ("several links", "20 MB", ".txt", "Reply:", "Guest:", "Pause"):
         assert phrase in HELP
     descriptions = {c["command"]: c["description"] for c in COMMAND_MENU}
     assert "all download options" in descriptions["help"]
