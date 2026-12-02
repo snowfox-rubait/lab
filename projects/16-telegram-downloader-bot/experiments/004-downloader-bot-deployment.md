@@ -223,3 +223,7 @@ Deployed branch `feat/downloader-intake-features` (commit `4bc5333`) to LXC 255 
 ### Follow-up (2026-12-03, guest mode) **[C]**
 
 Deployed branch `feat/guest-mode-capture` (commit `1e0313c`) to LXC 255 via the runbook §4 procedure. Guest mode is enabled at startup (`supports_guest_queries=true` verified by `getMe`), inline mode remains enabled, and private-chat replies accept `@save <method>`. Guest capture is owner-only: reply to a link in another non-secret chat with `@downloader96bot <method>`; job details go to the private bot chat. Verification: 65 unit tests passed; after deploy `dlbot` and `aria2-direct` are active and the journal shows `connected as @downloader96bot; owner claimed` with `recovery: {}`. Rollback: redeploy the previous `main` code with the same §4 procedure; config and DB are untouched by `install.sh`.
+
+### Follow-up (2026-12-03, inline paused) **[C]**
+
+Inline mode is paused, not removed: `inline_query` is no longer requested in `getUpdates`, the `handle()` inline branch is commented out, `/help` no longer advertises inline mode, and startup sets `supports_inline_queries=false` so the inline picker stops interfering with guest replies. The inline implementation remains in the codebase for re-enable. Verification: 65 unit tests passed; after redeploy to LXC 255, `dlbot` and `aria2-direct` are active, the journal shows `connected as @downloader96bot; owner claimed` with `recovery: {}`, and `getMe` verified `supports_inline_queries=false` with `supports_guest_queries=true`.
