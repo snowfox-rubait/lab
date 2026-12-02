@@ -166,7 +166,7 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Home Assistant Core** | Proxmox VM / LXC | `10.30.30.5` (`vmbr3`) | ⚪ **Planned** | Planned smart home hub with native Tailscale |
 | **Mosquitto MQTT Broker** | Proxmox LXC | `10.30.30.2` (`vmbr3`) | ⚪ **Planned** | Planned broker for ESP32/ESP8266 telemetry (`EXP-003`) |
 | **Suricata / Snort L7 DPI** | Proxmox LXC / VM | `10.50.50.10` (`vmbr5`) | ⚪ **Planned** | L7 deep packet inspection, TLS SNI filtering, and automated threat mitigation (`knowledge/security-anti-bypass-vpn-dns-defense`) |
-| **Telegram Downloader Bot (LXC 255)** | Debian 13 LXC (unprivileged, nested Docker) | `10.60.60.10` (`vmbr6`) | 🟢 **Live** | `dlbot` + aria2 (`@downloader96bot`, outbound long-polling), yt-dlp / gallery-dl / ffmpeg, scanner + quarantine, boot `order=7`, Terraform managed (`iac/terraform/proxmox/lxc-downloader-bot.tf`). Torrent adapter (gluetun + aria2) is staged but **disabled until VPN credentials are supplied**; ownership claim is done from the phone (`projects/16-telegram-downloader-bot/runbook.md`) |
+| **Telegram Downloader Bot (LXC 255)** | Debian 13 LXC (unprivileged, nested Docker) | `10.60.60.10` (`vmbr6`) | 🟢 **Live** | `dlbot` + aria2 (`@downloader96bot`, outbound long-polling), yt-dlp / gallery-dl / ffmpeg, Telegram media + bulk/inline intake (2026-12-03), scanner + quarantine, boot `order=7`, Terraform managed (`iac/terraform/proxmox/lxc-downloader-bot.tf`). Torrent adapter (gluetun + aria2) is staged but **disabled until VPN credentials are supplied**; ownership claim is done from the phone (`projects/16-telegram-downloader-bot/runbook.md`) |
 
 ---
 

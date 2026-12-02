@@ -4,7 +4,7 @@
 > **Associated Bot:** `@downloader96bot` (ID: `8894570093`)  
 > **Host:** Proxmox LXC 255 `downloader-bot` (Debian 13, **unprivileged**) at `10.60.60.10` on `vmbr6` (Management Bots Zone)  
 > **Execution Mode:** Outbound HTTPS long-polling (`getUpdates`), optional proxy for the Telegram connection only  
-> **Status:** 🟢 Deployed 2026-12-02 (`dlbot` + aria2 running in LXC 255; 51 unit tests and 15 server-side smoke checks pass). Ownership claimed and hub webhook live (2026-12-02). Pending: VPN credentials (torrent adapter), a natural hub alert to observe  
+> **Status:** 🟢 Deployed 2026-12-02; intake features deployed 2026-12-03 (`dlbot` + aria2 running in LXC 255; 62 unit tests pass; command menu set at startup). Ownership claimed and hub webhook live (2026-12-02). Pending: VPN credentials (torrent adapter), a natural hub alert to observe  
 > **Source of truth:** `projects/16-telegram-downloader-bot/bot/` (deployed to `/opt/dlbot` in the container)  
 > **Runbook:** [runbook.md](runbook.md) · **Hub integration:** [Project 09](../09-telegram-bot-hub/README.md)  
 > **Build log:** [EXP-004](experiments/004-downloader-bot-deployment.md) · **Decision record:** [ADR-010](../../knowledge/architecture-decisions.md#adr-010-activating-the-management-bots-zone-vmbr6-and-hosting-the-downloader-bot-in-an-unprivileged-lxc-with-nested-docker)
@@ -39,6 +39,7 @@ The design is split in two on purpose:
 │        ├─ aria2 direct  (JSON-RPC → aria2c on 127.0.0.1:6800)                             │
 │        ├─ aria2 torrent (JSON-RPC → container inside gluetun's network namespace)         │
 │        ├─ gallery-dl    (subprocess, argv only)                                           │
+│        ├─ telegram media (Bot API getFile, ≤ 20 MB)                                     │
 │        └─ custom scripts (named in server-side scripts.toml)                              │
 │                                   │                                                       │
 │                                   ▼                                                       │
@@ -84,7 +85,7 @@ Following [ADR-001](../../knowledge/architecture-decisions.md#adr-001-master-top
 
 ## 🤖 4. Bot Side (Thin Relay)
 
-**Input.** The bot accepts a **bare link** (auto-detected) or an **explicit command**:
+**Input.** The bot accepts **bare links** (auto-detected, several per message), **Telegram media** (photos, videos, GIFs, documents, audio up to 20 MB), **bulk link files** (`.txt`/`.urls`/`.list` documents), **replies** that name a method, **inline queries**, or an **explicit command**:
 
 | Command | Meaning |
 | :--- | :--- |
@@ -109,7 +110,9 @@ Following [ADR-001](../../knowledge/architecture-decisions.md#adr-001-master-top
 | `/update` | Triggers the **pinned updater** only (see §8) |
 | `/claim <code>` | One-time ownership claim (§6) |
 
-**Inline buttons** are used when detection is ambiguous, when a link is a **duplicate**, or when a job is **large** (playlists, big torrents).  
+Method commands accept several URLs; links are deduplicated and capped by `limits.max_urls_per_message` (default 10).
+
+**Inline buttons** are used when detection is ambiguous, when a link is a **duplicate**, or when a job is **large** (playlists, big torrents). Job messages also carry action buttons (pause, resume, cancel, retry). **Inline mode** is owner-only: `@downloader96bot ytdlp <url>` offers a Queue button, and the job is created only when it is tapped; the posted inline text carries no URL. **Replies** in the private chat that name a method (`ytdlp`, `aria2c`, `gdl`, `auto`) download the links or media in the replied message.  
 **Connectivity:** long polling through a **configurable proxy** (`[telegram] proxy`), so it works behind NAT and in restricted networks. The proxy applies to the Telegram connection **only**.
 
 ---
@@ -153,6 +156,7 @@ Illegal transitions are rejected in code. Every transition is recorded with a ti
 | **aria2 (direct)** | JSON-RPC to `aria2c` on `127.0.0.1:6800` with an RPC secret | Per-job `dir`, whitelisted options only, session file survives reboots. |
 | **aria2 (torrent)** | JSON-RPC to an aria2 container **inside gluetun's network namespace** | Metadata is fetched first (`pause-metadata`), then big torrents prompt via buttons. |
 | **gallery-dl** | subprocess, argv array, server-side config | Cookies referenced by profile name. |
+| **telegram media** | Bot API `getFile` + streamed download to a `.part` file, then rename | Photos (largest size), videos, GIFs, documents and audio; capped by `limits.telegram_max_mb` (default 20, the Bot API ceiling). Voice, video notes and stickers are refused. `.torrent` documents are saved as files, not auto-started. |
 | **custom scripts** | named entries in `scripts.toml`, run via `prlimit`, clean env, cwd = job dir | `/script` with no argument lists the registered names. |
 
 ### 5.4 Pipeline
@@ -197,7 +201,8 @@ Each job gets **its own directory**: `/srv/downloads/<jobid>-<slug>/`. When the 
 | :--- | :--- | :--- |
 | Global speed cap | off (`/limit 2M`) | aria2 `max-overall-download-limit`; yt-dlp `--limit-rate` shared per running job |
 | Overall concurrency | 3 | scheduler |
-| Per adapter | yt-dlp 2 · aria2 3 · torrent 2 · gallery-dl 1 · scripts 1 | scheduler |
+| Per adapter | yt-dlp 2 · aria2 3 · torrent 2 · gallery-dl 1 · scripts 1 · telegram media 2 | scheduler |
+| Intake caps | 10 links/message · bulk files 50 links / 512 KB · Telegram media 20 MB | `limits.max_urls_per_message`, `bulk_max_urls`, `bulk_file_max_kb`, `telegram_max_mb` |
 | Seeding | ratio 1.0 or 30 min, upload cap | aria2 `seed-ratio`, `seed-time`, `max-overall-upload-limit` |
 | Disk, before a job | free ≥ `min_free_gb` + known size | scheduler pre-check |
 | Disk, while running | checked every 10 s; below hard floor → stop the job | watchdog (sizes are often unknown up front) |
@@ -208,7 +213,7 @@ Each job gets **its own directory**: `/srv/downloads/<jobid>-<slug>/`. When the 
 - **Restart recovery:** on startup the DB is reconciled against aria2's real state. Orphaned `downloading` jobs are re-attached, finished, re-queued (subprocess tools resume partials) or marked `failed`.
 - **Cleanup/retention:** partial files of failed or cancelled jobs are removed after 3 days, and only inside job directories the DB knows about. Old job rows are pruned after 180 days.
 - **Duplicate detection:** an already queued or downloaded link prompts `[Download again] [Cancel]`.
-- **Notifications** on finish or fail. Progress message edits are **throttled to ≥ 7 s**.
+- **Notifications** on finish or fail, rendered from `[messages]` templates in `config.toml` (queued, finished, failed, quarantined, cancelled; bad placeholders fall back to defaults). Progress message edits are **throttled to ≥ 7 s**. The Telegram **command menu** is set from code at startup (`setMyCommands`).
 - **yt-dlp maintenance:** a weekly root timer runs a fixed updater; `/update` only drops a request file that a root `.path` unit consumes to run **that same fixed updater**. ffmpeg is installed.
 - **Backups:** daily SQLite `.backup` plus the rules/profile **config** (never secrets or cookies) to `/var/backups/dlbot`, 14 copies. Whole-container `vzdump` is a separate layer.
 
@@ -261,6 +266,7 @@ The bot is listed in the [Project 09 roster](../09-telegram-bot-hub/README.md) a
 - [ ] End-to-end test from Telegram, remaining: direct HTTP link (aria2), `/queue` `/status` `/disk` `/health`, torrent via VPN (needs the credentials below)
 - [ ] VPN provider credentials supplied (torrent adapter stays disabled until then)
 - [x] Hub webhook enabled in the bot config and a real `dlbot` sender event delivered (2026-12-02; natural alerts not yet observed)
+- [x] Intake features deployed (2026-12-03): multi-URL messages and commands, Telegram media, bulk link files, command menu + job buttons, `[messages]` templates, owner-only inline mode, reply triggers (62 unit tests)
 - [x] `fwd_bots_lan` decision (2026-12-02): **keep it**; redesign egress before another removal attempt (EXP-004 Issue 15)
 - [x] Terraform `startup` drift fixed in code (2026-12-02): `terraform plan` shows no resource changes; `apply` still needs approval (EXP-004 Issue 17)
 - [x] `bots` zone and rules added to the router IaC with tests (2026-12-02, EXP-004 Issue 18)

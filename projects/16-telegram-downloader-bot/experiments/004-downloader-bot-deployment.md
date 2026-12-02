@@ -215,3 +215,7 @@ Re-verified live state before editing anything, then closed the two IaC gaps. **
 **Rollback:** router `~/backups/openwrt-vm100-pre-vmbr6-20261202.tar.gz`, VM 100 `/root/vm100-pre-vmbr6-20261202.conf`; the container itself is disposable (`prevent_destroy` is set in Terraform, so remove it deliberately if you ever rebuild).
 
 **Related:** [README](../README.md) · [Runbook](../runbook.md) · [ADR-010](../../../knowledge/architecture-decisions.md#adr-010-activating-the-management-bots-zone-vmbr6-and-hosting-the-downloader-bot-in-an-unprivileged-lxc-with-nested-docker) · [Project 09 hub contract](../../09-telegram-bot-hub/README.md)
+
+### Follow-up (2026-12-03, intake features) **[C]**
+
+Deployed branch `feat/downloader-intake-features` (commit `4bc5333`) to LXC 255 via the runbook §4 procedure (`install.sh` from `/root/dlbot-src`; `/etc/dlbot` and the DB kept). Features: multi-URL messages and method commands, Telegram media intake (≤ 20 MB), bulk link files, command menu set at startup, job action buttons, `[messages]` templates, owner-only inline mode with tap-to-enqueue, and private-chat reply triggers. Verification: 62 unit tests passed before deploy; after deploy `dlbot` and `aria2-direct` are active, the journal shows `connected as @downloader96bot; owner claimed` with `recovery: {}`, and `getMyCommands` returns the 18-command menu. Torrent/VPN state unchanged (still disabled, no credentials). Rollback: redeploy the previous `main` code with the same §4 procedure; config and DB are untouched by `install.sh`.
