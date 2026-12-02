@@ -38,7 +38,7 @@ systemctl restart dlbot                      # safe: running jobs are re-attache
 ```
 
 From Telegram: `/queue`, `/status <id>`, `/health`, `/disk`, `/logs`, `/limit 2M`, `/limit off`, `/update`.
-Intake paths: several links per message or method command; photos, videos, GIFs, documents and audio up to 20 MB; `.txt`/`.urls`/`.list` bulk link files; private-chat reply `@save <method>`; guest-mode reply `@downloader96bot <method>` in another non-secret chat; inline `@downloader96bot ytdlp <url>` then tap **Queue download**. The command menu and guest mode are set at startup, so they appear after a `dlbot` restart. Message wording is configurable under `[messages]` in `/etc/dlbot/config.toml` (new keys fall back to code defaults; `install.sh` never overwrites the live config).
+Intake paths: several links per message or method command; photos, videos, GIFs, documents and audio up to 20 MB; `.txt`/`.urls`/`.list` bulk link files; private-chat reply `@save <method>`; guest-mode reply `@downloader96bot <method>` in another non-secret chat. Inline mode is paused (code kept, queries not requested). The command menu and guest mode are set at startup, so they appear after a `dlbot` restart. Message wording is configurable under `[messages]` in `/etc/dlbot/config.toml` (new keys fall back to code defaults; `install.sh` never overwrites the live config).
 Finished files stay in `/srv/downloads/<job>/`; move them out yourself (SFTP as user `dl`, uid/gid 1000, same ownership inside and outside containers).
 
 ## 4. Deploying a Code Change
@@ -107,7 +107,7 @@ Torrents stay **disabled** (`torrent.enabled = false`; magnets are held with a c
 | Job `waiting for disk space` | `/disk`; free space or lower `downloads.min_free_gb`. The hard floor stops running jobs. |
 | Link refused as unsafe | SSRF guard blocked a private/loopback/link-local target (also enforced by the router `bots` zone). Working as intended. |
 | Telegram media refused as too large | Bot API `getFile` ceiling: media over `limits.telegram_max_mb` (default 20 MB) cannot be downloaded by a bot. Send a link instead. |
-| Inline result does nothing | By design: the job is created only when **Queue download** is tapped. Inline mode is owner-only and the posted text carries no URL. |
+| Inline picker appears | Inline mode is paused at startup (`supports_inline_queries=false`); restart `dlbot` and reopen the chat if a client cached the old bot settings. |
 | Guest reply does nothing | Guest mode is invoked by mentioning `@downloader96bot`, not `@save`; the chat must be non-secret, the caller must be the owner, and `dlbot` must have restarted so guest mode and `guest_message` polling are active. |
 | Bulk file queues fewer links than expected | The summary counts skipped duplicates, ambiguous links and large playlists; per-link prompts are suppressed in bulk mode. Caps: `limits.bulk_max_urls`, `limits.bulk_file_max_kb`. |
 | yt-dlp says outdated / 403 | `/update`, then retry; sites change often. |
