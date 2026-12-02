@@ -1,0 +1,130 @@
+"""Tests: intake parsing for multi-URL messages, Telegram media, bulk files,
+reply triggers, inline queries, message templates and job buttons."""
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from dlbot.adapters.base import AdapterError
+from dlbot.adapters.telegram import TelegramAdapter, safe_filename
+from dlbot.bot import Bot, extract_urls, is_text_document, job_buttons, media_from_message, parse_inline_query, parse_method_tokens
+from dlbot.config import render_template
+
+
+class FakeCfg:
+    def g(self, dotted, default=None):
+        return default
+
+
+class FakeTG:
+    def __init__(self, file_bytes=b""):
+        self.sent: list[str] = []
+        self.file_bytes = file_bytes
+
+    async def send(self, cid, text, buttons=None):
+        self.sent.append(text)
+        return {"message_id": len(self.sent)}
+
+    async def get_file_bytes(self, file_id, max_bytes):
+        return self.file_bytes
+
+
+def make_bot(tg=None):
+    return Bot(FakeCfg(), None, tg or FakeTG(), None, {}, None)  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------ urls
+def test_extract_urls_dedupes_and_strips_punctuation():
+    text = "see (https://a.com/x), https://a.com/x and magnet:?xt=urn:btih:abc."
+    assert extract_urls(text) == ["https://a.com/x", "magnet:?xt=urn:btih:abc"]
+
+
+def test_parse_method_tokens():
+    assert parse_method_tokens("@downloader96bot ytdlp 720p") == ("ytdlp", "720p", None)
+    assert parse_method_tokens("gdl p=main") == ("gallerydl", None, "main")
+    assert parse_method_tokens("just some words") == (None, None, None)
+    assert parse_method_tokens("check this https://a.com/x") == (None, None, None)
+    assert parse_method_tokens("") == (None, None, None)
+
+
+def test_parse_inline_query():
+    out = parse_inline_query("aria2c https://files.net/a.zip")
+    assert out["force"] == "aria2" and out["urls"] == ["https://files.net/a.zip"]
+    assert parse_inline_query("ytdlp")["urls"] == []
+
+
+# ------------------------------------------------------------------ media
+def test_media_photo_picks_largest():
+    m = {"photo": [
+        {"file_id": "s", "file_unique_id": "us", "file_size": 10, "width": 90},
+        {"file_id": "l", "file_unique_id": "ul", "file_size": 999, "width": 800},
+    ]}
+    media = media_from_message(m)
+    assert media["file_id"] == "l" and media["kind"] == "photo"
+
+
+def test_media_document_and_unsupported():
+    doc = media_from_message({"document": {"file_id": "d", "file_unique_id": "ud",
+                                           "file_name": "links.txt", "mime_type": "text/plain", "file_size": 5}})
+    assert doc["kind"] == "document" and is_text_document(doc)
+    assert media_from_message({"voice": {"file_id": "v"}})["unsupported"] is True
+    assert media_from_message({"text": "hi"}) is None
+    assert not is_text_document({"kind": "document", "file_name": "a.zip", "mime": "application/zip"})
+
+
+def test_safe_filename_strips_traversal():
+    assert safe_filename("../../etc/passwd", "x") == "passwd"
+    assert safe_filename("a/b\\c:d?.mp4", "x") == "b_c_d_.mp4"
+    assert safe_filename(None, "fallback") == "fallback"
+
+
+def test_telegram_adapter_refuses_oversize_without_calling_api(tmp_path):
+    class Boom:
+        async def get_file(self, file_id):
+            raise AssertionError("API must not be called for oversize media")
+
+    adapter = TelegramAdapter(FakeCfg(), Boom())  # type: ignore[arg-type]
+    job = SimpleNamespace(options={"file_id": "f", "file_size": 21 * 1024 * 1024})
+    with pytest.raises(AdapterError):
+        asyncio.run(adapter.run(job, "telegram://file/u", tmp_path, lambda p: None))
+
+
+def test_handle_media_refuses_oversize():
+    tg = FakeTG()
+    bot = make_bot(tg)
+    media = {"kind": "video", "file_id": "v", "unique": "uv", "file_size": 25 * 1024 * 1024,
+             "file_name": "big.mp4", "mime": "video/mp4"}
+    assert asyncio.run(bot.handle_media(1, media)) is True
+    assert "at most 20 MB" in tg.sent[0]
+
+
+def test_bulk_file_queues_and_summarises():
+    tg = FakeTG(b"https://a.com/1\nhttps://a.com/1 https://b.com/2\n")
+    bot = make_bot(tg)
+    seen: list[str] = []
+
+    async def fake_submit(cid, url, **kw):
+        seen.append(url)
+        return "queued"
+
+    bot.submit = fake_submit  # type: ignore[method-assign]
+    media = {"kind": "document", "file_id": "d", "unique": "ud", "file_size": 40,
+             "file_name": "links.txt", "mime": "text/plain"}
+    assert asyncio.run(bot.handle_media(1, media)) is True
+    assert seen == ["https://a.com/1", "https://b.com/2"]
+    assert "2 queued" in tg.sent[-1]
+
+
+# ------------------------------------------------------------------ templates / buttons
+def test_render_template_falls_back_on_bad_placeholder():
+    values = {"id": 7, "title": "x"}
+    assert render_template("#{id} {title}", values, "d") == "#7 x"
+    assert render_template("#{nope}", values, "#{id}") == "#7"
+
+
+def test_job_buttons_by_state():
+    assert job_buttons(SimpleNamespace(id=3, state="downloading"))[0][0][1] == "j:3:pause"
+    assert job_buttons(SimpleNamespace(id=3, state="failed")) == [[("Retry", "j:3:retry")]]
+    assert job_buttons(SimpleNamespace(id=3, state="clean")) is None

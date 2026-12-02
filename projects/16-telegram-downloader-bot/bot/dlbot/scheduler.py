@@ -17,7 +17,7 @@ from typing import Any, Protocol
 import httpx
 
 from .adapters.base import Adapter, AdapterError, NeedsConfirm, Progress
-from .config import parse_rate
+from .config import human_bytes, parse_rate, render_template
 from .db import DB, TERMINAL, Job
 from .redact import redact
 from .scan import quarantine, scan_job
@@ -261,7 +261,7 @@ class Scheduler:
         elif reason == "cancel":
             await adapter.stop(cur, remove=True)
             self.db.set_state(job.id, "cancelled", note="cancelled")
-            await self._safe(self.notify.finished(self.db.get(job.id), f"🛑 #{job.id} cancelled", False))  # type: ignore[arg-type]
+            await self._safe(self.notify.finished(self.db.get(job.id), self._render(job, "cancelled", "🛑 #{id} cancelled"), False))  # type: ignore[arg-type]
         elif reason.startswith("fail:"):
             await adapter.stop(cur, remove=True)
             await self._failed(job.id, reason[5:], retryable=False)
@@ -280,7 +280,7 @@ class Scheduler:
         if job.state in ("downloading", "scanning", "queued", "paused"):
             self.db.set_state(jid, "failed", error=msg)
         job = self.db.get(jid)
-        await self._safe(self.notify.finished(job, f"❌ #{jid} failed: {msg}", False))  # type: ignore[arg-type]
+        await self._safe(self.notify.finished(job, self._render(job, "failed", "❌ #{id} failed: {error}", error=msg), False))  # type: ignore[arg-type]
         await self._hub("failed", f"job #{jid} failed: {msg}", job)
 
     # ---- scanning --------------------------------------------------------------------------------------------
@@ -299,14 +299,16 @@ class Scheduler:
             if res.verdict == "clean":
                 self.db.update(jid, size_done=res.size, size_total=res.size, speed=0, eta=None)
                 self.db.set_state(jid, "clean", note=f"{res.files} file(s)")
-                text = f"✅ #{jid} done: {job.title or job.url_display}\n{res.files} file(s), {res.size / 1e6:.1f} MB\n📁 {job.dirname}"
+                text = self._render(job, "finished", "✅ #{id} done: {title}\n{files} file(s), {size}\n📁 {dir}",
+                                    files=res.files, size=human_bytes(res.size))
                 if res.notes:
                     text += "\nℹ️ " + "; ".join(res.notes[:3])
                 await self._safe(self.notify.finished(self.db.get(jid), text, True))  # type: ignore[arg-type]
             else:
                 dst = await asyncio.to_thread(quarantine, jobdir, self.downloads())
                 self.db.set_state(jid, "quarantined", note="; ".join(res.findings[:3])[:300])
-                text = (f"⚠️ #{jid} QUARANTINED → {dst.relative_to(self.downloads())}\n" +
+                text = (self._render(job, "quarantined", "⚠️ #{id} QUARANTINED → {dir}",
+                                     dir=str(dst.relative_to(self.downloads()))) + "\n" +
                         "\n".join("• " + f for f in res.findings[:6]))
                 await self._safe(self.notify.finished(self.db.get(jid), text, False))  # type: ignore[arg-type]
                 await self._hub("quarantined", f"job #{jid} quarantined: {'; '.join(res.findings[:3])}", self.db.get(jid))
@@ -449,6 +451,15 @@ class Scheduler:
         return dict(out)
 
     # ---- helpers --------------------------------------------------------------------------------------------------------------
+    def _render(self, job: Job, key: str, default: str, **extra: Any) -> str:
+        values: dict[str, Any] = {
+            "id": job.id, "adapter": job.adapter, "title": job.title or job.url_display,
+            "state": job.state, "size": human_bytes(job.size_total or job.size_done), "files": "",
+            "dir": job.dirname or "-", "error": job.error or "", "url": job.url_display,
+        }
+        values.update(extra)
+        return render_template(str(self.cfg.g(f"messages.{key}", default)), values, default)
+
     async def _safe(self, coro: Any) -> None:
         try:
             await coro

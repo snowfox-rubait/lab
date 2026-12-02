@@ -19,7 +19,7 @@ from typing import Any
 from . import ssrf
 from .adapters.base import Adapter, NeedsConfirm, capture, clean_env
 from .classify import Decision, classify, is_magnet
-from .config import human_bytes, parse_rate
+from .config import human_bytes, parse_rate, render_template
 from .db import DB, TERMINAL, Job
 from .redact import redact, redact_url
 from .scheduler import Scheduler
@@ -29,8 +29,34 @@ log = logging.getLogger("dlbot.bot")
 URL_RE = re.compile(r"(?:https?://|magnet:\?)[^\s<>\"']+", re.I)
 ICON = {"queued": "⏳", "downloading": "⬇️", "paused": "⏸", "scanning": "🔍", "clean": "✅",
         "quarantined": "⚠️", "failed": "❌", "cancelled": "🛑"}
-NAMES = {"ytdlp": "yt-dlp", "aria2": "aria2", "torrent": "torrent", "gallerydl": "gallery-dl", "script": "script"}
-HELP = """Send a link (or magnet) and the server downloads it. Files stay at home.
+NAMES = {"ytdlp": "yt-dlp", "aria2": "aria2", "torrent": "torrent", "gallerydl": "gallery-dl",
+         "script": "script", "telegram": "telegram"}
+METHODS = {"ytdlp": "ytdlp", "yt-dlp": "ytdlp", "aria2": "aria2", "aria2c": "aria2",
+           "gdl": "gallerydl", "gallerydl": "gallerydl", "gallery-dl": "gallerydl",
+           "torrent": "torrent", "auto": None}
+COMMAND_MENU = [
+    {"command": "help", "description": "Show help"},
+    {"command": "ytdlp", "description": "Download with yt-dlp: /ytdlp <url> [preset]"},
+    {"command": "aria2c", "description": "Download a direct link with aria2"},
+    {"command": "gdl", "description": "Download with gallery-dl"},
+    {"command": "script", "description": "Run a registered server-side script"},
+    {"command": "queue", "description": "Queued and running jobs"},
+    {"command": "status", "description": "Job detail: /status [id]"},
+    {"command": "cancel", "description": "Cancel a job: /cancel <id|all>"},
+    {"command": "pause", "description": "Pause a job: /pause <id>"},
+    {"command": "resume", "description": "Resume a job: /resume <id>"},
+    {"command": "retry", "description": "Retry a failed job: /retry <id>"},
+    {"command": "logs", "description": "Recent log lines: /logs [id]"},
+    {"command": "disk", "description": "Free space and largest job directories"},
+    {"command": "health", "description": "Backend health checks"},
+    {"command": "info", "description": "Versions and limits"},
+    {"command": "limit", "description": "Speed cap / concurrency: /limit [2M|off|jobs N]"},
+    {"command": "rules", "description": "Domain rules (read-only)"},
+    {"command": "update", "description": "Run the pinned yt-dlp updater"},
+]
+HELP = """Send links (or magnets) and the server downloads them. Files stay at home.
+Several links in one message work. Media up to 20 MB and .txt files full of links work too.
+Reply to a message with a method (ytdlp, aria2c, gdl) to download what it holds.
 
 /ytdlp <url> [preset] · /aria2c <url> · /gdl <url> · /script <name.py> [url]
 /queue · /status [id] · /cancel <id|all> · /pause <id> · /resume <id> · /retry <id>
@@ -65,6 +91,98 @@ def fmt_job(j: Job, detail: bool = False) -> str:
     if detail:
         parts.append(f"state: {j.state} · attempts: {j.attempts} · dir: {j.dirname or '-'}")
     return "\n".join(parts)
+
+
+def template_values(j: Job, **extra: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "id": j.id, "adapter": NAMES.get(j.adapter, j.adapter), "title": j.title or j.url_display,
+        "state": j.state, "size": human_bytes(j.size_total or j.size_done), "files": "",
+        "dir": j.dirname or "-", "error": j.error or "", "url": j.url_display,
+    }
+    values.update(extra)
+    return values
+
+
+def job_buttons(j: Job) -> list[list[tuple[str, str]]] | None:
+    if j.state == "downloading":
+        return [[("Pause", f"j:{j.id}:pause"), ("Cancel", f"j:{j.id}:cancel")]]
+    if j.state == "queued":
+        return [[("Cancel", f"j:{j.id}:cancel")]]
+    if j.state == "paused":
+        return [[("Resume", f"j:{j.id}:resume"), ("Cancel", f"j:{j.id}:cancel")]]
+    if j.state in ("failed", "cancelled"):
+        return [[("Retry", f"j:{j.id}:retry")]]
+    return None
+
+
+def extract_urls(text: str) -> list[str]:
+    """All links in text, trailing punctuation stripped, duplicates removed."""
+    out: list[str] = []
+    for u in URL_RE.findall(text or ""):
+        u = u.rstrip(").,;]>")
+        if u and u not in out:
+            out.append(u)
+    return out
+
+
+def parse_method_tokens(text: str) -> tuple[str | None, str | None, str | None]:
+    """Leading method/preset/profile tokens, e.g. '@bot ytdlp 720p' or 'gdl p=main'.
+
+    Only a leading method token counts; ordinary prose before a link is ignored
+    so a stray word can never become a bogus yt-dlp preset.
+    """
+    force: str | None = None
+    preset = profile = None
+    seen_method = False
+    for tok in (text or "").split():
+        t = tok.strip().lower()
+        if t.startswith("@"):
+            continue
+        if URL_RE.match(tok):
+            break
+        if not seen_method:
+            if t not in METHODS:
+                return None, None, None
+            force = METHODS[t]
+            seen_method = True
+        elif t.startswith("p=") or t.startswith("profile="):
+            profile = tok.split("=", 1)[1]
+        elif preset is None:
+            preset = tok
+        else:
+            break
+    return force, preset, profile
+
+
+def parse_inline_query(query: str) -> dict[str, Any]:
+    force, preset, profile = parse_method_tokens(query)
+    return {"force": force, "preset": preset, "profile": profile, "urls": extract_urls(query)}
+
+
+def media_from_message(m: dict) -> dict[str, Any] | None:
+    """Normalise Telegram media fields. Returns None when the message holds no media."""
+    if m.get("photo"):
+        sizes = m["photo"]
+        best = max(sizes, key=lambda s: (s.get("file_size") or 0, s.get("width") or 0))
+        return {"kind": "photo", "file_id": best["file_id"], "unique": best.get("file_unique_id") or best["file_id"],
+                "file_size": best.get("file_size"), "file_name": None, "mime": "image/jpeg"}
+    for kind in ("video", "animation", "document", "audio"):
+        obj = m.get(kind)
+        if obj:
+            return {"kind": kind, "file_id": obj["file_id"], "unique": obj.get("file_unique_id") or obj["file_id"],
+                    "file_size": obj.get("file_size"), "file_name": obj.get("file_name"),
+                    "mime": obj.get("mime_type") or ""}
+    for kind in ("voice", "video_note", "sticker"):
+        if m.get(kind):
+            return {"kind": kind, "unsupported": True}
+    return None
+
+
+def is_text_document(media: dict[str, Any]) -> bool:
+    if media.get("kind") != "document":
+        return False
+    name = (media.get("file_name") or "").lower()
+    return (media.get("mime") or "").startswith("text/") or name.endswith((".txt", ".urls", ".list"))
 
 
 class Bot:
@@ -116,6 +234,10 @@ class Bot:
 
     # ================================================================ polling
     async def poll(self) -> None:
+        try:
+            await self.tg.set_my_commands(COMMAND_MENU)
+        except TelegramError as e:
+            log.warning("could not set command menu: %s", e)
         offset = int(self.db.meta_get("tg.offset") or 0) or None
         backoff = 1.0
         while not self.sched.stopping:
@@ -140,6 +262,9 @@ class Bot:
                 self.db.meta_set("tg.offset", str(offset))
 
     async def handle(self, u: dict) -> None:
+        if "inline_query" in u:
+            await self.on_inline_query(u["inline_query"])
+            return
         if "callback_query" in u:
             cq = u["callback_query"]
             if cq["from"]["id"] != self.owner:
@@ -148,10 +273,10 @@ class Bot:
             await self.on_callback(cq)
             return
         m = u.get("message")
-        if not m or "text" not in m:
+        if not m or "from" not in m:
             return
         uid, chat = m["from"]["id"], m["chat"]
-        text = m["text"].strip()
+        text = (m.get("text") or m.get("caption") or "").strip()
         if not self.owner:
             parts = text.split(None, 1)
             if parts and parts[0].split("@")[0] == "/claim" and len(parts) == 2 and chat["type"] == "private":
@@ -164,7 +289,7 @@ class Bot:
             log.info("ignored message from non-owner (total ignored: %d)", self.ignored)
             return
         cid = chat["id"]
-        if text.startswith("/"):
+        if m.get("text", "").startswith("/"):
             name, _, rest = text[1:].partition(" ")
             name = name.split("@")[0].lower()
             fn = self.cmds.get(name)
@@ -173,18 +298,36 @@ class Bot:
                 return
             await fn(cid, rest.strip())
             return
-        urls = URL_RE.findall(text)
-        if not urls:
-            await self.tg.send(cid, "Send me a link or magnet, or use /help.")
-            return
-        for url in urls[:10]:
-            await self.submit(cid, url.rstrip(").,;]>"))
-        if len(urls) > 10:
-            await self.tg.send(cid, f"Only the first 10 of {len(urls)} links were processed.")
+        urls = extract_urls(text)
+        reply = m.get("reply_to_message")
+        if reply and not urls and not media_from_message(m):
+            force, preset, profile = parse_method_tokens(text)
+            if await self.handle_reply(cid, reply, force, preset, profile):
+                return
+        handled = False
+        media = media_from_message(m)
+        if media:
+            handled = await self.handle_media(cid, media)
+        if urls:
+            force, preset, profile = parse_method_tokens(text)
+            cap = int(self.cfg.g("limits.max_urls_per_message", 10))
+            for url in urls[:cap]:
+                await self.submit(cid, url, force=force, preset=preset, profile=profile)
+            if len(urls) > cap:
+                await self.tg.send(cid, f"Only the first {cap} of {len(urls)} links were processed.")
+            handled = True
+        if not handled:
+            await self.tg.send(cid, "Send me links, media up to 20 MB, or use /help.")
 
     # ================================================================ link intake
     async def submit(self, cid: int, url: str, *, force: str | None = None, preset: str | None = None,
-                     profile: str | None = None, options: dict | None = None, skip_dup: bool = False) -> None:
+                     profile: str | None = None, options: dict | None = None, skip_dup: bool = False,
+                     bulk: bool = False) -> str:
+        """Classify and queue one link. Returns a status word for batch accounting.
+
+        In bulk mode, per-link prompts are suppressed: ambiguous links, duplicates
+        and large playlists are skipped and counted by the caller instead.
+        """
         options = dict(options or {})
         try:
             if force and not is_magnet(url) and force != "script":
@@ -194,46 +337,161 @@ class Bot:
                 dec = await classify(url, self.cfg, head_proxy=self.cfg.g("downloads.proxy", "") or None)
                 dec.preset, dec.profile = preset or dec.preset, profile or dec.profile
         except ssrf.SSRFError as e:
-            await self.tg.send(cid, f"🚫 Refused: {e}")
-            return
+            if not bulk:
+                await self.tg.send(cid, f"🚫 Refused: {e}")
+            return "refused"
         if dec.adapter == "ask":
+            if bulk:
+                return "skipped_ask"
             tok = self._pend("adapter", {"url": url, "preset": preset, "profile": profile, "options": options})
             await self.tg.send(cid, f"❓ Can't tell how to fetch this ({dec.reason}).\n{redact_url(url)}\nUse:",
                                [[("yt-dlp", f"x:{tok}:ytdlp"), ("aria2", f"x:{tok}:aria2"), ("gallery-dl", f"x:{tok}:gallerydl")],
                                 [("Cancel", f"x:{tok}:no")]])
-            return
+            return "prompt"
         if dec.size_hint:
             options.setdefault("size_hint", dec.size_hint)
         if not skip_dup:
             dup = self.db.find_duplicate(url)
             if dup:
+                if bulk:
+                    return "skipped_dup"
                 tok = self._pend("dup", {"url": url, "adapter": dec.adapter, "preset": dec.preset,
                                          "profile": dec.profile, "options": options})
                 await self.tg.send(cid, f"♻️ Already seen: #{dup.id} is {dup.state}\n{redact_url(url)}\nDownload again?",
                                    [[("Download again", f"x:{tok}:yes"), ("Cancel", f"x:{tok}:no")]])
-                return
+                return "prompt"
         if dec.adapter == "ytdlp" and "playlist" not in options:
             info = await self.adapters["ytdlp"].probe(url, dec.profile)  # type: ignore[attr-defined]
             if info.get("type") == "playlist":
                 n, limit = info["count"], int(self.cfg.g("limits.playlist_confirm_items", 2))
                 if n > limit:
+                    if bulk:
+                        return "skipped_playlist"
                     tok = self._pend("playlist", {"url": url, "preset": dec.preset, "profile": dec.profile, "options": options})
                     more = "+" if info.get("more") else ""
                     await self.tg.send(cid, f"📚 Playlist: {info.get('title') or '?'} ({n}{more} items)",
                                        [[(f"All {n}{more}", f"x:{tok}:all"), ("First only", f"x:{tok}:first")],
                                         [("Cancel", f"x:{tok}:no")]])
-                    return
+                    return "prompt"
                 options["playlist"] = "all"
         await self._enqueue(cid, url, dec.adapter, dec.preset, dec.profile, options)
+        return "queued"
 
     async def _enqueue(self, cid: int, url: str, adapter: str, preset: str | None, profile: str | None, options: dict) -> Job:
         display = "script:" + options["script"] if adapter == "script" and url.startswith("script://") else redact_url(url)
         job = self.db.create_job(url=url, display=display, adapter=adapter, preset=preset, profile=profile,
                                  options=options, chat_id=cid)
-        sent = await self.tg.send(cid, f"📥 #{job.id} queued · {NAMES.get(adapter, adapter)}\n{display}")
+        text = render_template(str(self.cfg.g("messages.queued", "📥 #{id} queued · {adapter}\n{title}")),
+                               template_values(job, title=display), "📥 #{id} queued · {adapter}\n{title}")
+        sent = await self.tg.send(cid, text, job_buttons(job))
         self.db.update(job.id, msg_id=sent["message_id"])
         self.sched.wake.set()
         return job
+
+    # ================================================================ telegram media intake
+    def _tg_max_bytes(self) -> int:
+        return int(float(self.cfg.g("limits.telegram_max_mb", 20)) * 1024 * 1024)
+
+    async def _enqueue_telegram(self, cid: int, media: dict) -> Job:
+        url = f"telegram://file/{media['unique']}"
+        display = f"telegram {media['kind']}: {media.get('file_name') or media['unique']}"
+        options = {"file_id": media["file_id"], "file_name": media.get("file_name"),
+                   "file_size": media.get("file_size"), "media_kind": media["kind"],
+                   "size_hint": int(media.get("file_size") or 0)}
+        job = await self._enqueue(cid, url, "telegram", None, None, options)
+        if media.get("file_name"):
+            self.db.update(job.id, title=str(media["file_name"])[:200])
+        return job
+
+    async def handle_media(self, cid: int, media: dict) -> bool:
+        if media.get("unsupported"):
+            await self.tg.send(cid, f"🚫 {media['kind']} messages are not supported. Send a photo, video, GIF, document or audio file.")
+            return True
+        size = int(media.get("file_size") or 0)
+        if size > self._tg_max_bytes():
+            await self.tg.send(cid, f"🚫 That {media['kind']} is {human_bytes(size)}; bots can download at most "
+                                    f"{self._tg_max_bytes() // (1024 * 1024)} MB from Telegram.")
+            return True
+        if is_text_document(media):
+            await self._bulk_from_file(cid, media)
+            return True
+        dup = self.db.find_duplicate(f"telegram://file/{media['unique']}")
+        if dup:
+            tok = self._pend("tgmedia", {"media": media})
+            await self.tg.send(cid, f"♻️ Already saved: #{dup.id} is {dup.state}\nSave again?",
+                               [[("Save again", f"x:{tok}:yes"), ("Cancel", f"x:{tok}:no")]])
+            return True
+        await self._enqueue_telegram(cid, media)
+        return True
+
+    async def _bulk_from_file(self, cid: int, media: dict) -> None:
+        cap = int(self.cfg.g("limits.bulk_file_max_kb", 512)) * 1024
+        try:
+            raw = await self.tg.get_file_bytes(str(media["file_id"]), cap)
+        except TelegramError as e:
+            await self.tg.send(cid, f"🚫 Could not read that file: {e}")
+            return
+        urls = extract_urls(raw.decode("utf-8", "replace"))
+        if not urls:
+            await self.tg.send(cid, "No links found in that file.")
+            return
+        limit = int(self.cfg.g("limits.bulk_max_urls", 50))
+        counts: dict[str, int] = {}
+        for url in urls[:limit]:
+            status = await self.submit(cid, url, bulk=True)
+            counts[status] = counts.get(status, 0) + 1
+        parts = [f"📋 Bulk file: {counts.get('queued', 0)} queued"]
+        for key, label in (("skipped_dup", "duplicates skipped"), ("skipped_ask", "ambiguous skipped"),
+                           ("skipped_playlist", "playlists skipped"), ("refused", "refused")):
+            if counts.get(key):
+                parts.append(f"{counts[key]} {label}")
+        if len(urls) > limit:
+            parts.append(f"only the first {limit} of {len(urls)} links were processed")
+        await self.tg.send(cid, " · ".join(parts))
+
+    async def handle_reply(self, cid: int, reply: dict, force: str | None,
+                           preset: str | None, profile: str | None) -> bool:
+        media = media_from_message(reply)
+        if media:
+            return await self.handle_media(cid, media)
+        urls = extract_urls(reply.get("text") or reply.get("caption") or "")
+        if not urls:
+            await self.tg.send(cid, "Nothing downloadable in that message.")
+            return True
+        cap = int(self.cfg.g("limits.max_urls_per_message", 10))
+        for url in urls[:cap]:
+            await self.submit(cid, url, force=force, preset=preset, profile=profile)
+        if len(urls) > cap:
+            await self.tg.send(cid, f"Only the first {cap} of {len(urls)} links were processed.")
+        return True
+
+    # ================================================================ inline mode
+    async def on_inline_query(self, iq: dict) -> None:
+        if (iq.get("from") or {}).get("id") != self.owner:
+            await self.tg.answer_inline_query(iq["id"], [])
+            return
+        parsed = parse_inline_query(iq.get("query") or "")
+        if not parsed["urls"]:
+            await self.tg.answer_inline_query(iq["id"], [])
+            return
+        url = parsed["urls"][0]
+        # Deterministic token: inline queries fire per keystroke, so reuse one
+        # pending row per (url, method) instead of minting a row per keystroke.
+        tok = hashlib.sha256(f"{url}|{parsed['force']}|{parsed['preset']}|{parsed['profile']}".encode()).hexdigest()[:12]
+        self.db.pending_put(tok, "inline", {"url": url, "force": parsed["force"],
+                                            "preset": parsed["preset"], "profile": parsed["profile"]})
+        label = NAMES.get(parsed["force"] or "", "auto")
+        result = {
+            "type": "article", "id": tok,
+            "title": f"Queue download ({label})",
+            "description": redact_url(url),
+            "input_message_content": {"message_text": "📥 Download requested"},
+            "reply_markup": {"inline_keyboard": [[
+                {"text": "Queue download", "callback_data": f"x:{tok}:yes"},
+                {"text": "Cancel", "callback_data": f"x:{tok}:no"},
+            ]]},
+        }
+        await self.tg.answer_inline_query(iq["id"], [result])
 
     def _pend(self, kind: str, payload: dict) -> str:
         tok = secrets.token_urlsafe(6)
@@ -243,6 +501,31 @@ class Bot:
     async def on_callback(self, cq: dict) -> None:
         data, msg = cq.get("data", ""), cq.get("message") or {}
         cid, mid = msg.get("chat", {}).get("id"), msg.get("message_id")
+        if data.startswith("j:"):  # job action buttons on status messages
+            try:
+                _p, jid_s, action = data.split(":", 2)
+                jid = int(jid_s)
+            except ValueError:
+                await self.tg.answer(cq["id"])
+                return
+            if action == "cancel":
+                text = await self.sched.cancel(jid)
+            elif action == "pause":
+                text = await self.sched.pause(jid)
+            elif action == "resume":
+                text = self.sched.resume(jid)
+            elif action == "retry":
+                text = self.sched.retry(jid)
+            else:
+                text = "unknown action"
+            await self.tg.answer(cq["id"], text[:180])
+            job = self.db.get(jid)
+            if job and cid and mid:
+                try:
+                    await self.tg.edit(cid, mid, fmt_job(job), job_buttons(job))
+                except TelegramError:
+                    pass
+            return
         try:
             _p, tok, choice = data.split(":", 2)
         except ValueError:
@@ -254,6 +537,18 @@ class Bot:
             return
         kind, p = got
         await self.tg.answer(cq["id"])
+        inline_id = cq.get("inline_message_id")
+        if kind == "inline":
+            if choice == "no":
+                if inline_id:
+                    await self.tg.edit_inline(inline_id, "Cancelled.")
+                return
+            if inline_id:
+                await self.tg.edit_inline(inline_id, "Queueing…")
+            await self.submit(self.owner, p["url"], force=p["force"], preset=p["preset"], profile=p["profile"])
+            if inline_id:
+                await self.tg.edit_inline(inline_id, "Queued. Details are in your private chat with the bot.")
+            return
         if choice == "no":
             if kind == "confirm":
                 await self.tg.edit(cid, mid, redact(await self.sched.cancel(p["job_id"])))
@@ -268,6 +563,8 @@ class Bot:
                               options=p["options"], skip_dup=True)
         elif kind == "playlist":
             await self._enqueue(cid, p["url"], "ytdlp", p["preset"], p["profile"], {**p["options"], "playlist": choice})
+        elif kind == "tgmedia":
+            await self._enqueue_telegram(cid, p["media"])
         elif kind == "confirm":
             job = self.db.get(p["job_id"])
             if job:
@@ -282,6 +579,16 @@ class Bot:
         rest = (args[:m.start()] + " " + args[m.end():]).split()
         return m.group(0).rstrip(").,;]>"), rest
 
+    def _split_multi(self, args: str) -> tuple[list[str], list[str]]:
+        return extract_urls(args), URL_RE.sub(" ", args).split()
+
+    async def _submit_many(self, cid: int, urls: list[str], **kw: Any) -> None:
+        cap = int(self.cfg.g("limits.max_urls_per_message", 10))
+        for url in urls[:cap]:
+            await self.submit(cid, url, **kw)
+        if len(urls) > cap:
+            await self.tg.send(cid, f"Only the first {cap} of {len(urls)} links were processed.")
+
     def _tokens(self, rest: list[str]) -> tuple[str | None, str | None]:
         preset = profile = None
         for t in rest:
@@ -292,8 +599,8 @@ class Bot:
         return preset, profile
 
     async def c_ytdlp(self, cid: int, args: str) -> None:
-        url, rest = self._split(args)
-        if not url:
+        urls, rest = self._split_multi(args)
+        if not urls:
             await self.tg.send(cid, "Usage: /ytdlp <url> [preset] [p=profile]")
             return
         preset, profile = self._tokens(rest)
@@ -301,21 +608,23 @@ class Bot:
         if preset and preset not in presets:
             await self.tg.send(cid, f"Unknown preset '{preset}'. Known: {', '.join(sorted(presets))}")
             return
-        await self.submit(cid, url, force="ytdlp", preset=preset, profile=profile)
+        await self._submit_many(cid, urls, force="ytdlp", preset=preset, profile=profile)
 
     async def c_aria2c(self, cid: int, args: str) -> None:
-        url, rest = self._split(args)
-        if not url or is_magnet(url):
+        urls, rest = self._split_multi(args)
+        urls = [u for u in urls if not is_magnet(u)]
+        if not urls:
             await self.tg.send(cid, "Usage: /aria2c <http(s) url>  (magnets: just send the link)")
             return
-        await self.submit(cid, url, force="aria2", profile=self._tokens(rest)[1])
+        await self._submit_many(cid, urls, force="aria2", profile=self._tokens(rest)[1])
 
     async def c_gdl(self, cid: int, args: str) -> None:
-        url, rest = self._split(args)
-        if not url or is_magnet(url):
+        urls, rest = self._split_multi(args)
+        urls = [u for u in urls if not is_magnet(u)]
+        if not urls:
             await self.tg.send(cid, "Usage: /gdl <url> [p=profile]")
             return
-        await self.submit(cid, url, force="gallerydl", profile=self._tokens(rest)[1])
+        await self._submit_many(cid, urls, force="gallerydl", profile=self._tokens(rest)[1])
 
     async def c_script(self, cid: int, args: str) -> None:
         names = sorted(self.cfg.scripts)
@@ -360,7 +669,7 @@ class Bot:
             await self.tg.send(cid, "No such job.")
             return
         ev = "\n".join(f"{time.strftime('%H:%M:%S', time.localtime(t))} {k}: {x}" for t, k, x in self.db.events(j.id, 8))
-        await self.tg.send(cid, fmt_job(j, True) + "\n\n" + ev)
+        await self.tg.send(cid, fmt_job(j, True) + "\n\n" + ev, job_buttons(j))
 
     async def _ids(self, cid: int, a: str, verb: str) -> list[int] | None:
         a = a.strip()
@@ -535,7 +844,7 @@ class Bot:
                     continue
                 self._edit_ts[jid], self._edit_txt[jid] = now, txt
                 try:
-                    await self.tg.edit(job.chat_id or self.owner, job.msg_id, txt)
+                    await self.tg.edit(job.chat_id or self.owner, job.msg_id, txt, job_buttons(job))
                 except TelegramError as e:
                     if e.retry_after:
                         self._edit_ts[jid] = now + e.retry_after

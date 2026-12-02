@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .adapters.aria2 import Aria2Adapter, Aria2RPC
 from .adapters.subproc import GalleryDl, ScriptAdapter
+from .adapters.telegram import TelegramAdapter
 from .adapters.ytdlp import YtDlp
 from .bot import Bot
 from .config import Config, Secrets, parse_rate
@@ -71,6 +72,7 @@ async def run() -> None:
     db, adapters = build(cfg, secrets)
     hub = Hub(cfg.g("hub.webhook_url", ""), secrets.hub_hmac)
     tg = Telegram(secrets.token, proxy=cfg.g("telegram.proxy", ""), poll_timeout=int(cfg.g("telegram.poll_timeout", 50)))
+    adapters["telegram"] = TelegramAdapter(cfg, tg)
     sched = Scheduler(cfg, db, adapters, notify=None, hub=hub)  # type: ignore[arg-type]
     bot = Bot(cfg, db, tg, sched, adapters, hub)
     sched.notify = bot  # type: ignore[assignment]
