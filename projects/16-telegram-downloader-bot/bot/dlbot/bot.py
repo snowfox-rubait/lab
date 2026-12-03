@@ -20,6 +20,7 @@ from . import ssrf
 from .adapters.base import Adapter, NeedsConfirm, capture, clean_env
 from .classify import Decision, classify, is_magnet
 from .config import human_bytes, parse_rate, render_template
+from .cookiejar import CookieJar, CookieJarError, is_bundle_document
 from .db import DB, TERMINAL, Job, normalize_url
 from .redact import redact, redact_url
 from .scheduler import Scheduler
@@ -60,6 +61,7 @@ Ways to download:
 • Links: send one or several links in one message. Method commands also take several URLs.
 • Media: send a photo, video, GIF, document or audio file up to 20 MB. Voice, video notes and stickers are refused.
 • Bulk: send a .txt, .urls or .list file with one link per line (up to 50 links).
+• Cookies: send a Cookie Master Bot encrypted bundle .json file to import cookies for cookie-jar profiles.
 • Reply: in this chat, reply to a message with @save ytdlp, @save aria2c, @save gdl or @save auto.
 • Guest: in another chat, reply to a link with @downloader96bot ytdlp (or aria2c, gdl, auto).
 
@@ -468,7 +470,7 @@ class Bot:
             self.db.update(job.id, title=str(media["file_name"])[:200])
         return job
 
-    async def handle_media(self, cid: int, media: dict) -> bool:
+    async def handle_media(self, cid: int, media: dict, *, allow_bundle: bool = True) -> bool:
         if media.get("unsupported"):
             await self.tg.send(cid, f"🚫 {media['kind']} messages are not supported. Send a photo, video, GIF, document or audio file.")
             return True
@@ -476,6 +478,9 @@ class Bot:
         if size > self._tg_max_bytes():
             await self.tg.send(cid, f"🚫 That {media['kind']} is {human_bytes(size)}; bots can download at most "
                                     f"{self._tg_max_bytes() // (1024 * 1024)} MB from Telegram.")
+            return True
+        if allow_bundle and is_bundle_document(media):
+            await self._import_cookie_bundle(cid, media)
             return True
         if is_text_document(media):
             await self._bulk_from_file(cid, media)
@@ -488,6 +493,17 @@ class Bot:
             return True
         await self._enqueue_telegram(cid, media)
         return True
+
+    async def _import_cookie_bundle(self, cid: int, media: dict) -> None:
+        cap = int(self.cfg.g("cookie_jar.bundle_max_kb", 512)) * 1024
+        try:
+            raw = await self.tg.get_file_bytes(str(media["file_id"]), cap)
+            site, profile = await CookieJar(self.cfg).import_bundle_bytes(raw)
+        except (TelegramError, CookieJarError) as e:
+            await self.tg.send(cid, f"🚫 Cookie bundle rejected: {e}")
+            return
+        log.info("imported cookie bundle for %s/%s", site, profile)
+        await self.tg.send(cid, f"🍪 Imported cookies: {site} / {profile}")
 
     async def _bulk_from_file(self, cid: int, media: dict) -> None:
         cap = int(self.cfg.g("limits.bulk_file_max_kb", 512)) * 1024
@@ -565,7 +581,7 @@ class Bot:
             return
         media = media_from_message(target)
         if media:
-            await self.handle_media(self.owner, media)
+            await self.handle_media(self.owner, media, allow_bundle=False)
             await self.tg.answer_guest_query(qid, "Queued. Details are in your private chat with the bot.")
             return
         await self.tg.answer_guest_query(qid, "Nothing downloadable in that message.")

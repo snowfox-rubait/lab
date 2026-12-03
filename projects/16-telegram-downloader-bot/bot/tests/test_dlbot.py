@@ -195,6 +195,20 @@ def test_aria2_options_whitelisted(cfg):
     assert "pause-metadata" in Aria2Adapter(cfg, None, torrent=True).options(job(), Path("/d"))
 
 
+def test_cookie_jar_profile_and_runtime_cookie_override(cfg):
+    cfg.profiles["jar"] = {"cookie_jar_site": "example.com", "cookie_jar_profile": "Default"}
+    cfg.profiles["short"] = {"cookie_jar": "example.org/Main"}
+    assert cfg.profile_cookie_jar("jar") == ("example.com", "Default")
+    assert cfg.profile_cookie_jar("short") == ("example.org", "Main")
+    assert cfg.profile_cookie_jar("missing") is None
+    y = YtDlp(cfg).build_argv(job(profile="jar"), "https://example.com/v", Path("/d"), cookies="/run/cookies.txt")
+    assert y[y.index("--cookies") + 1] == "/run/cookies.txt"
+    g = GalleryDl(cfg).build_argv(job(profile="jar"), "https://example.com/a", Path("/d"), cookies="/run/cookies.txt")
+    assert g[g.index("--cookies") + 1] == "/run/cookies.txt"
+    a = Aria2Adapter(cfg, rpc=None).options(job(profile="jar"), Path("/d"), cookies="/run/cookies.txt")
+    assert a["load-cookies"] == "/run/cookies.txt"
+
+
 def test_clean_env_has_no_proxy_or_secrets(cfg, monkeypatch):
     monkeypatch.setenv("HTTPS_PROXY", "http://p:1"); monkeypatch.setenv("DLBOT_TOKEN", "123:abc")
     env = clean_env(cfg)

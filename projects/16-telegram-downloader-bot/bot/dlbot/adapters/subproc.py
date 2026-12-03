@@ -8,6 +8,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
+from ..cookiejar import CookieJar, CookieJarError
 from ..redact import redact
 from .base import (Adapter, AdapterError, Progress, Report, capture, clean_env, dir_size,
                    run_proc, watch_dir)
@@ -19,7 +20,7 @@ class GalleryDl(Adapter):
     def __init__(self, cfg: Any):
         self.cfg = cfg
 
-    def build_argv(self, job: Any, url: str, jobdir: Path, *, rate: int = 0) -> list[str]:
+    def build_argv(self, job: Any, url: str, jobdir: Path, *, rate: int = 0, cookies: str | None = None) -> list[str]:
         argv = ["gallery-dl", "--config-ignore", "--no-input", "-D", str(jobdir),
                 "--retries", "5", "--http-timeout", "30"]
         conf = self.cfg.path("etc") / "gallery-dl.conf"  # server-side, root-owned
@@ -28,7 +29,7 @@ class GalleryDl(Adapter):
         proxy = self.cfg.g("downloads.proxy", "")
         if proxy:
             argv += ["--proxy", proxy]
-        ck = self.cfg.profile_cookies(job.profile)
+        ck = cookies if cookies is not None else self.cfg.profile_cookies(job.profile)
         if ck:
             argv += ["--cookies", ck]
         if rate:
@@ -38,26 +39,34 @@ class GalleryDl(Adapter):
 
     async def run(self, job: Any, url: str, jobdir: Path, report: Report) -> None:
         rate = int((job.options or {}).get("rate") or 0)
-        argv = self.build_argv(job, url, jobdir, rate=rate)
-        count = 0
-
-        def on_line(line: str) -> None:
-            nonlocal count
-            if line.startswith("#"):  # skipped/already-present markers
-                return
-            count += 1
-            report(Progress(note=f"{count} files"))
-
-        watcher = asyncio.create_task(watch_dir(jobdir, report))
+        jar = CookieJar(self.cfg)
         try:
-            rc, tail = await run_proc(argv, cwd=jobdir, env=clean_env(self.cfg), on_line=on_line)
+            cookies, temporary = await jar.cookie_path(job.profile, job.id)
+        except CookieJarError as e:
+            raise AdapterError(f"cookie-jar: {e}") from None
+        try:
+            argv = self.build_argv(job, url, jobdir, rate=rate, cookies=cookies)
+            count = 0
+
+            def on_line(line: str) -> None:
+                nonlocal count
+                if line.startswith("#"):  # skipped/already-present markers
+                    return
+                count += 1
+                report(Progress(note=f"{count} files"))
+
+            watcher = asyncio.create_task(watch_dir(jobdir, report))
+            try:
+                rc, tail = await run_proc(argv, cwd=jobdir, env=clean_env(self.cfg), on_line=on_line)
+            finally:
+                watcher.cancel()
+            if rc != 0:
+                errs = [ln for ln in tail if "error" in ln.lower()] or tail[-1:]
+                msg = redact(errs[-1] if errs else f"gallery-dl exited with {rc}")[:300]
+                raise AdapterError(msg, retryable=any(k in msg.lower() for k in ("timeout", "timed out", "connection reset", "temporary failure")))
+            report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))
         finally:
-            watcher.cancel()
-        if rc != 0:
-            errs = [ln for ln in tail if "error" in ln.lower()] or tail[-1:]
-            msg = redact(errs[-1] if errs else f"gallery-dl exited with {rc}")[:300]
-            raise AdapterError(msg, retryable=any(k in msg.lower() for k in ("timeout", "timed out", "connection reset", "temporary failure")))
-        report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))
+            jar.cleanup(cookies, temporary)
 
     async def version(self) -> str:
         rc, out = await capture(["gallery-dl", "--version"], cwd=self.cfg.path("state"), env=clean_env(self.cfg), timeout=10)
@@ -114,6 +123,15 @@ class ScriptAdapter(Adapter):
         env = clean_env(self.cfg)
         env["DLBOT_JOB_DIR"] = str(jobdir)
         env["DLBOT_JOB_ID"] = str(job.id)
+        jar = CookieJar(self.cfg)
+        cookies: str | None = None
+        temporary = False
+        try:
+            cookies, temporary = await jar.cookie_path(job.profile, job.id)
+        except CookieJarError as e:
+            raise AdapterError(f"cookie-jar: {e}") from None
+        if cookies:
+            env["DLBOT_COOKIE_FILE"] = cookies
         watcher = asyncio.create_task(watch_dir(jobdir, report))
         timeout = float(entry.get("timeout_minutes", 60)) * 60
         try:
@@ -122,6 +140,7 @@ class ScriptAdapter(Adapter):
             raise AdapterError(f"script exceeded {int(timeout // 60)} min") from None
         finally:
             watcher.cancel()
+            jar.cleanup(cookies, temporary)
         if rc != 0:
             raise AdapterError(redact(tail[-1] if tail else f"script exited with {rc}")[:300])
         report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))

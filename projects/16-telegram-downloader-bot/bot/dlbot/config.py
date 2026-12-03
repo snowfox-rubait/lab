@@ -70,6 +70,13 @@ DEFAULTS: dict[str, Any] = {
     "retention": {"failed_partial_days": 3, "job_rows_days": 180, "backups_keep": 14},
     "scan": {"clamav": False, "max_archive_ratio": 200},
     "hub": {"webhook_url": ""},
+    "cookie_jar": {
+        "binary": "/usr/local/bin/cookie-jar",
+        "home": "/var/lib/dlbot/cookie-jar",
+        "identity_file": "/etc/dlbot/cookie-jar/identity.txt",
+        "runtime_dir": "/var/lib/dlbot/cookie-runtime",
+        "bundle_max_kb": 512,
+    },
     "ytdlp": {
         "default_preset": "best",
         "presets": {
@@ -198,6 +205,24 @@ class Config:
             for f in sorted(pdir.glob("*.toml")):
                 profiles[f.stem] = tomllib.loads(f.read_text())
         return cls(data, rules, scripts, profiles)
+
+    def profile_cookie_jar(self, name: str | None) -> tuple[str, str] | None:
+        """Return (site, profile) for a cookie-jar backed profile, if configured."""
+        if not name:
+            return None
+        prof = self.profiles.get(name)
+        if not prof:
+            return None
+        site = prof.get("cookie_jar_site")
+        profile = prof.get("cookie_jar_profile")
+        if site and profile:
+            return str(site), str(profile)
+        selector = prof.get("cookie_jar")
+        if isinstance(selector, str) and "/" in selector:
+            site, profile = selector.split("/", 1)
+            if site and profile:
+                return site, profile
+        return None
 
     def profile_cookies(self, name: str | None) -> str | None:
         """Return the cookie-file path for a named profile (never typed into chat)."""

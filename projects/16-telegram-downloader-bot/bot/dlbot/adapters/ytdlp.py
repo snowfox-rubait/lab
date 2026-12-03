@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..cookiejar import CookieJar, CookieJarError
 from ..redact import redact
 from .base import (Adapter, AdapterError, Progress, Report, capture, clean_env, dir_size,
                    run_proc, watch_dir)
@@ -30,7 +31,7 @@ class YtDlp(Adapter):
         self.cfg = cfg
 
     # -- argv is built in one pure function so tests can assert on it -----------------
-    def build_argv(self, job: Any, url: str, jobdir: Path, *, rate: int = 0) -> list[str]:
+    def build_argv(self, job: Any, url: str, jobdir: Path, *, rate: int = 0, cookies: str | None = None) -> list[str]:
         presets = self.cfg.g("ytdlp.presets", {})
         preset = job.preset or self.cfg.g("ytdlp.default_preset", "best")
         if preset not in presets:
@@ -54,7 +55,7 @@ class YtDlp(Adapter):
         ua = self.cfg.g("downloads.user_agent", "")
         if ua:
             argv += ["--user-agent", ua]
-        cookies = self.cfg.profile_cookies(job.profile)
+        cookies = cookies if cookies is not None else self.cfg.profile_cookies(job.profile)
         if cookies:
             argv += ["--cookies", cookies]
         if rate:
@@ -65,49 +66,62 @@ class YtDlp(Adapter):
 
     async def run(self, job: Any, url: str, jobdir: Path, report: Report) -> None:
         rate = int((job.options or {}).get("rate") or 0)
-        argv = self.build_argv(job, url, jobdir, rate=rate)
-        env = clean_env(self.cfg)
-
-        def on_line(line: str) -> None:
-            if not line.startswith("dlb:"):
-                return
-            parts = line[4:].split("|", 5)
-            if len(parts) < 6:
-                return
-            total = _num(parts[1]) or _num(parts[2])
-            speed, eta = _num(parts[3]), _num(parts[4])
-            title = parts[5].strip()
-            report(Progress(speed=speed or 0.0, eta=int(eta) if eta is not None else None,
-                            total=None, title=title if title and title != "NA" else None,
-                            note=f"stream {int(_num(parts[0]) or 0)}/{int(total) if total else '?'}"))
-
-        watcher = asyncio.create_task(watch_dir(jobdir, report))
+        jar = CookieJar(self.cfg)
         try:
-            rc, tail = await run_proc(argv, cwd=jobdir, env=env, on_line=on_line)
+            cookies, temporary = await jar.cookie_path(job.profile, job.id)
+        except CookieJarError as e:
+            raise AdapterError(f"cookie-jar: {e}") from None
+        try:
+            argv = self.build_argv(job, url, jobdir, rate=rate, cookies=cookies)
+            env = clean_env(self.cfg)
+
+            def on_line(line: str) -> None:
+                if not line.startswith("dlb:"):
+                    return
+                parts = line[4:].split("|", 5)
+                if len(parts) < 6:
+                    return
+                total = _num(parts[1]) or _num(parts[2])
+                speed, eta = _num(parts[3]), _num(parts[4])
+                title = parts[5].strip()
+                report(Progress(speed=speed or 0.0, eta=int(eta) if eta is not None else None,
+                                total=None, title=title if title and title != "NA" else None,
+                                note=f"stream {int(_num(parts[0]) or 0)}/{int(total) if total else '?'}"))
+
+            watcher = asyncio.create_task(watch_dir(jobdir, report))
+            try:
+                rc, tail = await run_proc(argv, cwd=jobdir, env=env, on_line=on_line)
+            finally:
+                watcher.cancel()
+            if rc != 0:
+                errs = [ln for ln in tail if ln.startswith("ERROR")] or tail[-1:]
+                msg = redact(errs[-1] if errs else f"yt-dlp exited with {rc}")[:300]
+                raise AdapterError(msg, retryable=any(k in msg.lower() for k in _RETRYABLE))
+            report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))
         finally:
-            watcher.cancel()
-        if rc != 0:
-            errs = [ln for ln in tail if ln.startswith("ERROR")] or tail[-1:]
-            msg = redact(errs[-1] if errs else f"yt-dlp exited with {rc}")[:300]
-            raise AdapterError(msg, retryable=any(k in msg.lower() for k in _RETRYABLE))
-        report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))
+            jar.cleanup(cookies, temporary)
 
     async def probe(self, url: str, profile: str | None = None, limit: int = 51) -> dict:
         """Flat metadata only (no download): {'type','count','title','more'}. Never raises."""
         argv = ["yt-dlp", "--ignore-config", "--no-exec", "--no-warnings", "--flat-playlist",
                 "--playlist-end", str(limit), "-J",
                 "--proxy", self.cfg.g("downloads.proxy", "") or ""]
-        ck = self.cfg.profile_cookies(profile)
-        if ck:
-            argv += ["--cookies", ck]
-        argv += ["--", url]
+        jar = CookieJar(self.cfg)
+        cookies: str | None = None
+        temporary = False
         try:
+            cookies, temporary = await jar.cookie_path(profile, "probe")
+            if cookies:
+                argv += ["--cookies", cookies]
+            argv += ["--", url]
             rc, out = await capture(argv, cwd=self.cfg.path("state"), env=clean_env(self.cfg), timeout=45)
             if rc != 0 or not out:
                 return {"type": "unknown", "count": 0}
             data = json.loads(out)
         except Exception:  # noqa: BLE001 - probing is best effort
             return {"type": "unknown", "count": 0}
+        finally:
+            jar.cleanup(cookies, temporary)
         if data.get("_type") == "playlist":
             entries = data.get("entries") or []
             return {"type": "playlist", "count": len(entries), "title": data.get("title"),

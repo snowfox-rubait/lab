@@ -38,7 +38,7 @@ systemctl restart dlbot                      # safe: running jobs are re-attache
 ```
 
 From Telegram: `/queue`, `/status <id>`, `/health`, `/disk`, `/logs`, `/limit 2M`, `/limit off`, `/update`.
-Intake paths: several links per message or method command; photos, videos, GIFs, documents and audio up to 20 MB; `.txt`/`.urls`/`.list` bulk link files; private-chat reply `@save <method>`; guest-mode reply `@downloader96bot <method>` in another non-secret chat. Inline mode is paused (code kept, queries not requested). The command menu and guest mode are set at startup, so they appear after a `dlbot` restart. Message wording is configurable under `[messages]` in `/etc/dlbot/config.toml` (new keys fall back to code defaults; `install.sh` never overwrites the live config).
+Intake paths: several links per message or method command; photos, videos, GIFs, documents and audio up to 20 MB; `.txt`/`.urls`/`.list` bulk link files; Cookie Master Bot encrypted bundle `.json` documents (owner private chat only; imported into `cookie-jar`); private-chat reply `@save <method>`; guest-mode reply `@downloader96bot <method>` in another non-secret chat. Inline mode is paused (code kept, queries not requested). The command menu and guest mode are set at startup, so they appear after a `dlbot` restart. Message wording is configurable under `[messages]` in `/etc/dlbot/config.toml` (new keys fall back to code defaults; `install.sh` never overwrites the live config).
 Finished files stay in `/srv/downloads/<job>/`; move them out yourself (SFTP as user `dl`, uid/gid 1000, same ownership inside and outside containers).
 
 ## 4. Deploying a Code Change
@@ -72,7 +72,7 @@ $SSHC 'install -m 644 /root/dlbot-src/bot/tests/smoke_server.py /tmp/smoke_serve
 | DB key (`DLBOT_DB_KEY`) | `secrets.env` | **Back it up in Vaultwarden.** It encrypts stored URLs for `/retry`. Lose it and old retries fail; new jobs are unaffected. Do not rotate casually. |
 | aria2 RPC secrets | `secrets.env` + rendered `aria2.conf` | Edit `secrets.env`, run `install.sh` (re-renders `aria2.conf`), `systemctl restart aria2-direct dlbot` |
 | Hub HMAC (`DLBOT_HUB_HMAC`) | `secrets.env` **and** the Crypto node of the n8n workflow `dlbotNotify00001` (plaintext in `n8n_db`) | Rotated 2026-12-02; `dlbot` restarted and using it. Rotate both sides together; see Project 09 README for the safe procedure. |
-| Cookies / credentials | `/etc/dlbot/profiles/` (`0600`) | Referenced by profile name in `rules.toml`; never typed in chat |
+| Cookies / credentials | `/etc/dlbot/profiles/` (`0600`), cookie jar `/var/lib/dlbot/cookie-jar`, identity `/etc/dlbot/cookie-jar/identity.txt` (`0600`, `dl`) | Referenced by profile name in `rules.toml`; encrypted bundles only in chat; runtime cookie files under `/var/lib/dlbot/cookie-runtime` are deleted after each job |
 
 Secrets are never in git (`.gitignore` covers `secrets.env`, `gluetun.env`), never in backups, and never in logs (global redaction filter).
 
@@ -110,6 +110,7 @@ Torrents stay **disabled** (`torrent.enabled = false`; magnets are held with a c
 | Inline picker appears | Inline mode is paused at startup (`supports_inline_queries=false`); restart `dlbot` and reopen the chat if a client cached the old bot settings. |
 | Guest reply does nothing | Guest mode is invoked by mentioning `@downloader96bot`, not `@save`; the chat must be non-secret, the caller must be the owner, and `dlbot` must have restarted so guest mode and `guest_message` polling are active. |
 | Bulk file queues fewer links than expected | The summary counts skipped duplicates, ambiguous links and large playlists; per-link prompts are suppressed in bulk mode. Caps: `limits.bulk_max_urls`, `limits.bulk_file_max_kb`. |
+| Cookie bundle rejected / cookie-jar job fails | Check the bundle was encrypted for the LXC jar public key and sent in the owner private chat. On the server: `runuser -u dl -- env COOKIE_JAR_HOME=/var/lib/dlbot/cookie-jar COOKIE_JAR_IDENTITY_FILE=/etc/dlbot/cookie-jar/identity.txt cookie-jar list`; a cookie-jar profile fails closed if its site/profile has not been imported. |
 | Same video queued twice | Duplicate keys are canonicalized (`www`/bare hosts and YouTube `watch`/`shorts`/`youtu.be` forms of one video share a key) and stored hashes are refreshed at startup; if two jobs still appear, check whether they are different videos/playlists or one was explicitly re-queued with **Download again**. |
 | yt-dlp says outdated / 403 | `/update`, then retry; sites change often. |
 | Docker fails to start in the LXC | Host needs `features: nesting=1,keyctl=1` and `/dev/net/tun` passthrough (section 4). |

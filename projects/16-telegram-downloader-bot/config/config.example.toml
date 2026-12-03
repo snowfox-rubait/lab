@@ -40,6 +40,14 @@ playlist_confirm_items = 2
 # quarantined = "⚠️ #{id} QUARANTINED → {dir}"
 # cancelled = "🛑 #{id} cancelled"
 
+[cookie_jar]
+# Cookie Master Bot jar used for encrypted bundle import and per-job cookie materialization.
+binary = "/usr/local/bin/cookie-jar"
+home = "/var/lib/dlbot/cookie-jar"
+identity_file = "/etc/dlbot/cookie-jar/identity.txt"
+runtime_dir = "/var/lib/dlbot/cookie-runtime"
+bundle_max_kb = 512
+
 [torrent]
 # Stays false until gluetun is configured (/etc/dlbot/gluetun.env) and the stack is up.
 enabled = false
