@@ -53,6 +53,7 @@ COMMAND_MENU = [
     {"command": "info", "description": "Versions and limits"},
     {"command": "limit", "description": "Speed cap / concurrency: /limit [2M|off|jobs N]"},
     {"command": "rules", "description": "Domain rules (read-only)"},
+    {"command": "cookie", "description": "Cookie jar: /cookie list"},
     {"command": "update", "description": "Run the pinned yt-dlp updater"},
 ]
 HELP = """Send links (or magnets) and the server downloads them. Files stay at home.
@@ -61,14 +62,14 @@ Ways to download:
 • Links: send one or several links in one message. Method commands also take several URLs.
 • Media: send a photo, video, GIF, document or audio file up to 20 MB. Voice, video notes and stickers are refused.
 • Bulk: send a .txt, .urls or .list file with one link per line (up to 50 links).
-• Cookies: send a Cookie Master Bot encrypted bundle .json file to import cookies for cookie-jar profiles.
+• Cookies: send a Cookie Master Bot encrypted bundle .json file to import cookies; /cookie list shows jar entries. Add cookie=site/profile to a download command to override cookie selection for that job.
 • Reply: in this chat, reply to a message with @save ytdlp, @save aria2c, @save gdl or @save auto.
 • Guest: in another chat, reply to a link with @downloader96bot ytdlp (or aria2c, gdl, auto).
 
 Job messages have buttons: Pause, Resume, Cancel and Retry where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.
 
-/ytdlp <url>... [preset] · /aria2c <url>... · /gdl <url>... · /script <name.py> [url]
-/queue · /status [id] · /cancel <id|all> · /pause <id> · /resume <id> · /retry <id>
+/ytdlp <url>... [preset] [cookie=site/profile] · /aria2c <url>... · /gdl <url>... · /script <name.py> [url]
+/cookie list · /queue · /status [id] · /cancel <id|all> · /pause <id> · /resume <id> · /retry <id>
 /logs [id] · /disk · /health · /info · /limit [2M|off|jobs N] · /rules · /update"""
 
 
@@ -428,7 +429,7 @@ class Bot:
                                    [[("Download again", f"x:{tok}:yes"), ("Cancel", f"x:{tok}:no")]])
                 return "prompt"
         if dec.adapter == "ytdlp" and "playlist" not in options:
-            info = await self.adapters["ytdlp"].probe(url, dec.profile)  # type: ignore[attr-defined]
+            info = await self.adapters["ytdlp"].probe(url, dec.profile, selector=options.get("cookie_selector"))  # type: ignore[attr-defined]
             if info.get("type") == "playlist":
                 n, limit = info["count"], int(self.cfg.g("limits.playlist_confirm_items", 2))
                 if n > limit:
@@ -711,26 +712,41 @@ class Bot:
         if len(urls) > cap:
             await self.tg.send(cid, f"Only the first {cap} of {len(urls)} links were processed.")
 
-    def _tokens(self, rest: list[str]) -> tuple[str | None, str | None]:
-        preset = profile = None
+    def _tokens(self, rest: list[str]) -> tuple[str | None, str | None, str | None]:
+        preset = profile = cookie = None
         for t in rest:
             if t.startswith("p=") or t.startswith("profile="):
                 profile = t.split("=", 1)[1]
+            elif t.startswith("cookie="):
+                cookie = t.split("=", 1)[1]
             else:
                 preset = t
-        return preset, profile
+        return preset, profile, cookie
+
+    async def _cookie_options(self, cid: int, cookie: str | None) -> dict | None:
+        if not cookie:
+            return {}
+        try:
+            site, profile = await CookieJar(self.cfg).resolve_selector(cookie)
+        except CookieJarError as e:
+            await self.tg.send(cid, f"🚫 {e}")
+            return None
+        return {"cookie_selector": f"{site}/{profile}"}
 
     async def c_ytdlp(self, cid: int, args: str) -> None:
         urls, rest = self._split_multi(args)
         if not urls:
             await self.tg.send(cid, "Usage: /ytdlp <url> [preset] [p=profile]")
             return
-        preset, profile = self._tokens(rest)
+        preset, profile, cookie = self._tokens(rest)
         presets = self.cfg.g("ytdlp.presets", {})
         if preset and preset not in presets:
             await self.tg.send(cid, f"Unknown preset '{preset}'. Known: {', '.join(sorted(presets))}")
             return
-        await self._submit_many(cid, urls, force="ytdlp", preset=preset, profile=profile)
+        options = await self._cookie_options(cid, cookie)
+        if options is None:
+            return
+        await self._submit_many(cid, urls, force="ytdlp", preset=preset, profile=profile, options=options)
 
     async def c_aria2c(self, cid: int, args: str) -> None:
         urls, rest = self._split_multi(args)
@@ -738,7 +754,11 @@ class Bot:
         if not urls:
             await self.tg.send(cid, "Usage: /aria2c <http(s) url>  (magnets: just send the link)")
             return
-        await self._submit_many(cid, urls, force="aria2", profile=self._tokens(rest)[1])
+        _preset, profile, cookie = self._tokens(rest)
+        options = await self._cookie_options(cid, cookie)
+        if options is None:
+            return
+        await self._submit_many(cid, urls, force="aria2", profile=profile, options=options)
 
     async def c_gdl(self, cid: int, args: str) -> None:
         urls, rest = self._split_multi(args)
@@ -746,7 +766,11 @@ class Bot:
         if not urls:
             await self.tg.send(cid, "Usage: /gdl <url> [p=profile]")
             return
-        await self._submit_many(cid, urls, force="gallerydl", profile=self._tokens(rest)[1])
+        _preset, profile, cookie = self._tokens(rest)
+        options = await self._cookie_options(cid, cookie)
+        if options is None:
+            return
+        await self._submit_many(cid, urls, force="gallerydl", profile=profile, options=options)
 
     async def c_script(self, cid: int, args: str) -> None:
         names = sorted(self.cfg.scripts)
@@ -754,7 +778,8 @@ class Bot:
             await self.tg.send(cid, "Registered scripts:\n" + ("\n".join("• " + n for n in names) or "(none; see scripts.toml)"))
             return
         url, rest = self._split(args)
-        name = (rest[0] if rest else args.split()[0]).strip()
+        _preset, _profile, cookie = self._tokens(rest)
+        name = next((t for t in rest if not t.startswith(("p=", "profile=", "cookie="))), args.split()[0]).strip()
         if name not in self.cfg.scripts:
             await self.tg.send(cid, f"'{name}' is not a registered script.\n" + "\n".join("• " + n for n in names))
             return
@@ -768,7 +793,10 @@ class Bot:
             except ssrf.SSRFError as e:
                 await self.tg.send(cid, f"🚫 Refused: {e}")
                 return
-        await self._enqueue(cid, url or f"script://{name}", "script", None, None, {"script": name})
+        options = await self._cookie_options(cid, cookie)
+        if options is None:
+            return
+        await self._enqueue(cid, url or f"script://{name}", "script", None, None, {"script": name, **options})
 
     # ================================================================ management commands
     async def c_help(self, cid: int, _a: str) -> None:
@@ -917,6 +945,26 @@ class Bot:
         lines = [f"{r.get('domain')} → {r.get('adapter')}" + (f" preset={r['preset']}" if r.get("preset") else "") +
                  (f" profile={r['profile']}" if r.get("profile") else "") for r in self.cfg.rules]
         await self.tg.send(cid, "Domain rules (read-only):\n" + "\n".join(lines))
+
+    async def c_cookie(self, cid: int, a: str) -> None:
+        if a.strip() not in ("", "list"):
+            await self.tg.send(cid, "Usage: /cookie list")
+            return
+        try:
+            entries = await CookieJar(self.cfg).list_entries()
+        except CookieJarError as e:
+            await self.tg.send(cid, f"🚫 Cookie jar unavailable: {e}")
+            return
+        if not entries:
+            await self.tg.send(cid, "🍪 Cookie jar is empty. Send a Cookie Master Bot encrypted bundle .json to import cookies.")
+            return
+        lines = ["🍪 Cookies"]
+        for e in entries:
+            used_by = [name for name in getattr(self.cfg, "profiles", {}) if self.cfg.profile_cookie_jar(name) == (e["site"], e["profile"])]
+            suffix = f" · used by {', '.join(sorted(used_by))}" if used_by else ""
+            lines.append(f"• {e['site']} / {e['profile']} (id {e['id']}, saved {e['saved_at']}){suffix}")
+        lines.append("Override one job with cookie=site/profile.")
+        await self.tg.send(cid, "\n".join(lines))
 
     async def c_update(self, cid: int, _a: str) -> None:
         req = self.cfg.path("state") / "update.request"

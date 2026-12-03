@@ -68,7 +68,7 @@ class YtDlp(Adapter):
         rate = int((job.options or {}).get("rate") or 0)
         jar = CookieJar(self.cfg)
         try:
-            cookies, temporary = await jar.cookie_path(job.profile, job.id)
+            cookies, temporary = await jar.cookie_path(job.profile, job.id, selector=(job.options or {}).get("cookie_selector"))
         except CookieJarError as e:
             raise AdapterError(f"cookie-jar: {e}") from None
         try:
@@ -101,7 +101,7 @@ class YtDlp(Adapter):
         finally:
             jar.cleanup(cookies, temporary)
 
-    async def probe(self, url: str, profile: str | None = None, limit: int = 51) -> dict:
+    async def probe(self, url: str, profile: str | None = None, limit: int = 51, selector: str | None = None) -> dict:
         """Flat metadata only (no download): {'type','count','title','more'}. Never raises."""
         argv = ["yt-dlp", "--ignore-config", "--no-exec", "--no-warnings", "--flat-playlist",
                 "--playlist-end", str(limit), "-J",
@@ -110,7 +110,7 @@ class YtDlp(Adapter):
         cookies: str | None = None
         temporary = False
         try:
-            cookies, temporary = await jar.cookie_path(profile, "probe")
+            cookies, temporary = await jar.cookie_path(profile, "probe", selector=selector)
             if cookies:
                 argv += ["--cookies", cookies]
             argv += ["--", url]

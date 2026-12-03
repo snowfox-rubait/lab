@@ -120,17 +120,47 @@ class CookieJar:
             except OSError:
                 pass
 
-    async def cookie_path(self, profile: str | None, job_id: int | str) -> tuple[str | None, bool]:
+    async def list_entries(self) -> list[dict[str, str]]:
+        rc, out, err = await self._run([self._binary(), "list"])
+        if rc != 0:
+            msg = redact((err or out).strip().splitlines()[-1] if (err or out).strip() else "cookie-jar list failed")
+            raise CookieJarError(msg[:200])
+        entries: list[dict[str, str]] = []
+        for line in out.splitlines():
+            m = re.match(r"^(\d+)\s+(\S+)\s+(.+?)\s{2,}(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\s*$", line.strip())
+            if m:
+                entries.append({"id": m.group(1), "site": m.group(2), "profile": m.group(3).strip(), "saved_at": m.group(4)})
+        return entries
+
+    async def resolve_selector(self, selector: str) -> tuple[str, str]:
+        entries = await self.list_entries()
+        sel = selector.strip()
+        if "/" in sel:
+            site, profile = sel.split("/", 1)
+            matches = [e for e in entries if e["site"] == site and e["profile"] == profile]
+        elif sel.isdigit():
+            matches = [e for e in entries if e["id"] == sel]
+        else:
+            matches = [e for e in entries if e["profile"] == sel or e["site"] == sel]
+        if len(matches) != 1:
+            choices = ", ".join(f"{e['site']}/{e['profile']}" for e in entries) or "none"
+            raise CookieJarError(f"cookie selector '{selector}' matched {len(matches)} entries; use site/profile. Known: {choices}"[:240])
+        return matches[0]["site"], matches[0]["profile"]
+
+    async def cookie_path(self, profile: str | None, job_id: int | str, selector: str | None = None) -> tuple[str | None, bool]:
         """Return (cookie path, is_temporary).
 
         Cookie-jar profiles materialize a per-job file; static profiles keep the
         old behaviour. A configured cookie-jar profile fails closed: silently
         using stale static cookies would hide a broken jar.
         """
-        selector = self.cfg.profile_cookie_jar(profile) if hasattr(self.cfg, "profile_cookie_jar") else None
-        if not selector:
-            return self.cfg.profile_cookies(profile), False
-        site, jar_profile = selector
+        if selector:
+            site, jar_profile = await self.resolve_selector(selector)
+        else:
+            profile_selector = self.cfg.profile_cookie_jar(profile) if hasattr(self.cfg, "profile_cookie_jar") else None
+            if not profile_selector:
+                return self.cfg.profile_cookies(profile), False
+            site, jar_profile = profile_selector
         runtime = self._runtime_dir()
         runtime.mkdir(parents=True, exist_ok=True)
         try:

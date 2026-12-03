@@ -85,7 +85,7 @@ Following [ADR-001](../../knowledge/architecture-decisions.md#adr-001-master-top
 
 ## 🤖 4. Bot Side (Thin Relay)
 
-**Input.** The bot accepts **bare links** (auto-detected, several per message), **Telegram media** (photos, videos, GIFs, documents, audio up to 20 MB), **bulk link files** (`.txt`/`.urls`/`.list` documents), **Cookie Master Bot encrypted cookie bundles** (`.json` documents, owner private chat only), **replies** that name a method, **guest-mode mentions**, or an **explicit command**:
+**Input.** The bot accepts **bare links** (auto-detected, several per message), **Telegram media** (photos, videos, GIFs, documents, audio up to 20 MB), **bulk link files** (`.txt`/`.urls`/`.list` documents), **Cookie Master Bot encrypted cookie bundles** (`.json` documents, owner private chat only; `/cookie list` shows jar entries), **replies** that name a method, **guest-mode mentions**, or an **explicit command**:
 
 | Command | Meaning |
 | :--- | :--- |
@@ -172,7 +172,7 @@ Each job gets **its own directory**: `/srv/downloads/<jobid>-<slug>/`. When the 
 - **Allowlist by numeric Telegram ID.** Anyone else is silently ignored (counted in the log, never answered).
 - **One-time setup code** to claim ownership: generated on the server with `dlbot-claim` while no owner exists (5 wrong attempts lock the window), **single-use**, **expires** (15 min), stored only as a hash. Sent as `/claim <code>`.
 - **Bot token = full control of the bot.** Stored in `/etc/dlbot/secrets.env` (`0600`, root-owned, loaded via systemd `EnvironmentFile`). **Revoke:** BotFather → `/revoke` for `@downloader96bot`, then update the file and `systemctl restart dlbot`.
-- **Credentials and cookies stay server-side.** Profiles in `/etc/dlbot/profiles/` reference either a legacy static cookie file or a `cookie_jar_site`/`cookie_jar_profile` pair. Cookie Master Bot bundles arrive as age-encrypted `.json` documents, are imported by the local `cookie-jar`, and are materialized to a short-lived `0600` runtime file per job for yt-dlp, gallery-dl, aria2, or scripts (`DLBOT_COOKIE_FILE`). Plaintext cookies are never typed into chat.
+- **Credentials and cookies stay server-side.** Profiles in `/etc/dlbot/profiles/` reference either a legacy static cookie file or a `cookie_jar_site`/`cookie_jar_profile` pair. Cookie Master Bot bundles arrive as age-encrypted `.json` documents with site/profile metadata inside the bundle, are imported by the local `cookie-jar`, and are materialized to a short-lived `0600` runtime file per job for yt-dlp, gallery-dl, aria2, or scripts (`DLBOT_COOKIE_FILE`). `/cookie list` shows `site / profile` entries; a download command can override selection for one job with `cookie=site/profile` (or a unique jar ID/profile), otherwise the host rule's bot profile selects the jar entry. Plaintext cookies are never typed into chat.
 - **Redaction everywhere.** A single redactor strips URL userinfo, signed or token query parameters (`token`, `sig`, `X-Amz-*`, `key`, `auth`, …), bearer tokens, the bot token and RPC secrets. It runs on log records, `/logs`, the job table's display URL and every error message echoed to Telegram. The original URL is stored **encrypted at rest** (Fernet) only so `/retry` works; duplicate detection uses an HMAC of the normalized URL.
 
 ### 6.2 Command and input handling

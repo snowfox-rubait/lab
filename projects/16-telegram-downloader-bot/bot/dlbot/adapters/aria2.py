@@ -127,7 +127,7 @@ class Aria2Adapter(Adapter):
             if st is None:  # fresh start, or aria2 lost it (e.g. its session file was reset)
                 if not self.torrent:
                     try:
-                        cookies, temporary = await jar.cookie_path(job.profile, job.id)
+                        cookies, temporary = await jar.cookie_path(job.profile, job.id, selector=(job.options or {}).get("cookie_selector"))
                     except CookieJarError as e:
                         raise AdapterError(f"cookie-jar: {e}") from None
                 try:
