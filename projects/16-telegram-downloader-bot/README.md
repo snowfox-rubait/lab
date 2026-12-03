@@ -233,7 +233,7 @@ projects/16-telegram-downloader-bot/
 iac/terraform/proxmox/lxc-downloader-bot.tf     # LXC 255
 ```
 
-**Server config (`/etc/dlbot/`):** `config.toml` · `rules.toml` · `scripts.toml` · `profiles/` (`0600`) · `secrets.env` (`0600`, root) · `gluetun.env` (`0600`, VPN provider credentials) · `aria2.conf` (rendered by `install.sh`, `root:dl 0640`). Code lives in a root-owned venv at `/opt/dlbot/venv`, so the service user cannot modify what it executes.
+**Server config (`/etc/dlbot/`):** `config.toml` · `rules.toml` · `scripts.toml` · `profiles/` (`0600`) · `secrets.env` (`0600`, root) · `gluetun.env` (`0600`, VPN provider credentials) · `aria2.conf` (rendered by `install.sh`, `root:dl 0640`), plus the cookie jar identity under `cookie-jar/` (`0600`, `dl`). Code lives in a root-owned venv at `/opt/dlbot/venv`, so the service user cannot modify what it executes; `cookie-jar` state lives in `/var/lib/dlbot/cookie-jar`.
 
 ---
 
@@ -267,6 +267,7 @@ The bot is listed in the [Project 09 roster](../09-telegram-bot-hub/README.md) a
 - [ ] VPN provider credentials supplied (torrent adapter stays disabled until then)
 - [x] Hub webhook enabled in the bot config and a real `dlbot` sender event delivered (2026-12-02; natural alerts not yet observed)
 - [x] Intake features deployed (2026-12-03): multi-URL messages and commands, Telegram media, bulk link files, command menu + job buttons, `[messages]` templates, owner-only inline mode, reply triggers (62 unit tests)
+- [x] Cookie-jar runtime deployed (2026-12-04): encrypted bundle import in the owner private chat, per-job runtime cookie materialization, Karigori migrated from plaintext cookies to `www.karigoripathsala.com / Default` (69 unit tests, PR #5)
 - [x] `fwd_bots_lan` decision (2026-12-02): **keep it**; redesign egress before another removal attempt (EXP-004 Issue 15)
 - [x] Terraform `startup` drift fixed in code (2026-12-02): `terraform plan` shows no resource changes; `apply` still needs approval (EXP-004 Issue 17)
 - [x] `bots` zone and rules added to the router IaC with tests (2026-12-02, EXP-004 Issue 18)
