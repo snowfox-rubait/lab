@@ -72,7 +72,7 @@ $SSHC 'install -m 644 /root/dlbot-src/bot/tests/smoke_server.py /tmp/smoke_serve
 | DB key (`DLBOT_DB_KEY`) | `secrets.env` | **Back it up in Vaultwarden.** It encrypts stored URLs for `/retry`. Lose it and old retries fail; new jobs are unaffected. Do not rotate casually. |
 | aria2 RPC secrets | `secrets.env` + rendered `aria2.conf` | Edit `secrets.env`, run `install.sh` (re-renders `aria2.conf`), `systemctl restart aria2-direct dlbot` |
 | Hub HMAC (`DLBOT_HUB_HMAC`) | `secrets.env` **and** the Crypto node of the n8n workflow `dlbotNotify00001` (plaintext in `n8n_db`) | Rotated 2026-12-02; `dlbot` restarted and using it. Rotate both sides together; see Project 09 README for the safe procedure. |
-| Cookies / credentials | `/etc/dlbot/profiles/` (`0600`), cookie jar `/var/lib/dlbot/cookie-jar`, identity `/etc/dlbot/cookie-jar/identity.txt` (`0600`, `dl`) | Referenced by profile name in `rules.toml`; encrypted bundles only in chat; runtime cookie files under `/var/lib/dlbot/cookie-runtime` are deleted after each job |
+| Cookies / credentials | `/etc/dlbot/profiles/` (`0600`), cookie jar `/var/lib/dlbot/cookie-jar`, identity `/etc/dlbot/cookie-jar/identity.txt` (`0600`, `dl`); jar public key `age1td8t8nmtxrvn8wvv0r8c00fzmxs5hdmu5z057gs67f0twgkzmvcs4sn7lq` | Referenced by profile name in `rules.toml`; encrypted bundles only in chat; runtime cookie files under `/var/lib/dlbot/cookie-runtime` are deleted after each job. Karigori uses `www.karigoripathsala.com / Default` in the jar; its old plaintext cookie file was removed after the 2026-12-04 migration |
 
 Secrets are never in git (`.gitignore` covers `secrets.env`, `gluetun.env`), never in backups, and never in logs (global redaction filter).
 
