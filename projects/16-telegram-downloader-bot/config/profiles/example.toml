@@ -1,3 +1,8 @@
 # /etc/dlbot/profiles/<name>.toml (0600) - credentials stay on the server; chat only ever sees the profile NAME.
-# Export cookies with the Cookie-Master browser extension (Netscape format) and copy the file here.
-cookies = "example-cookies.txt"   # relative to /etc/dlbot/profiles/ (or absolute)
+# Preferred: cookie-jar profile. Send the Cookie Master Bot encrypted bundle .json to the bot;
+# it imports the ciphertext and materializes a short-lived cookie file per job.
+cookie_jar_site = "example.com"
+cookie_jar_profile = "Default"
+
+# Legacy static cookie file (relative to /etc/dlbot/profiles/, or absolute):
+# cookies = "example-cookies.txt"

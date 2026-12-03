@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from ..config import parse_rate
+from ..cookiejar import CookieJar, CookieJarError
 from ..redact import redact
 from .base import Adapter, AdapterError, NeedsConfirm, Progress, Report
 
@@ -58,7 +59,7 @@ class Aria2Adapter(Adapter):
         self.name = "torrent" if torrent else "aria2"
 
     # ---- options ---------------------------------------------------------------------
-    def options(self, job: Any, jobdir: Path) -> dict[str, str]:
+    def options(self, job: Any, jobdir: Path, cookies: str | None = None) -> dict[str, str]:
         o: dict[str, str] = {
             "dir": str(jobdir), "continue": "true", "auto-file-renaming": "true",
             "allow-overwrite": "false", "max-tries": "5", "retry-wait": "10",
@@ -77,7 +78,7 @@ class Aria2Adapter(Adapter):
             proxy = self.cfg.g("downloads.proxy", "")
             if proxy:
                 o["all-proxy"] = proxy
-            ck = self.cfg.profile_cookies(job.profile)
+            ck = cookies if cookies is not None else self.cfg.profile_cookies(job.profile)
             if ck:
                 o["load-cookies"] = ck
         ua = self.cfg.g("downloads.user_agent", "")
@@ -117,58 +118,69 @@ class Aria2Adapter(Adapter):
 
     # ---- Adapter API -------------------------------------------------------------------------
     async def run(self, job: Any, url: str, jobdir: Path, report: Report) -> None:
-        gid = job.ext_id
-        st = await self.status(gid) if gid else None
-        if st is None:  # fresh start, or aria2 lost it (e.g. its session file was reset)
-            try:
-                gid = await self.rpc.call("addUri", [url], self.options(job, jobdir))
-            except Aria2Error as e:
-                raise AdapterError(redact(str(e)), retryable=True) from None
-            report(Progress(ext_id=gid))
-        elif st["status"] == "paused" and not self.torrent:
-            await self.rpc.call("unpause", gid)
-
-        confirmed = bool((job.options or {}).get("confirmed"))
-        thr = int(float(self.cfg.g("limits.torrent_confirm_gb", 5.0)) * 1024**3)
-        while True:
-            st = await self.status(gid)
-            if st is None:
-                raise AdapterError("aria2 lost the download", retryable=True)
-            follow = st.get("followedBy")
-            if follow:  # magnet metadata finished -> the real torrent has a new gid
-                gid = follow[0]
+        jar = CookieJar(self.cfg)
+        cookies: str | None = None
+        temporary = False
+        try:
+            gid = job.ext_id
+            st = await self.status(gid) if gid else None
+            if st is None:  # fresh start, or aria2 lost it (e.g. its session file was reset)
+                if not self.torrent:
+                    try:
+                        cookies, temporary = await jar.cookie_path(job.profile, job.id)
+                    except CookieJarError as e:
+                        raise AdapterError(f"cookie-jar: {e}") from None
+                try:
+                    gid = await self.rpc.call("addUri", [url], self.options(job, jobdir, cookies=cookies))
+                except Aria2Error as e:
+                    raise AdapterError(redact(str(e)), retryable=True) from None
                 report(Progress(ext_id=gid))
-                await asyncio.sleep(0.5)
-                continue
-            total, done = int(st.get("totalLength") or 0), int(st.get("completedLength") or 0)
-            speed = int(st.get("downloadSpeed") or 0)
-            title = None
-            bt = (st.get("bittorrent") or {}).get("info") or {}
-            if bt.get("name"):
-                title = bt["name"]
-            elif st.get("files"):
-                title = Path(st["files"][0].get("path") or "").name or None
-            eta = int((total - done) / speed) if speed and total else None
-            report(Progress(done=done, total=total or None, speed=float(speed), eta=eta, title=title, ext_id=gid))
+            elif st["status"] == "paused" and not self.torrent:
+                await self.rpc.call("unpause", gid)
 
-            s = st["status"]
-            if s == "paused":
-                if self.torrent and total:  # paused by pause-metadata: size is known now
-                    if total > thr and not confirmed:
-                        raise NeedsConfirm(total, title, "torrent")
-                    await self.rpc.call("unpause", gid)
-                elif self.torrent:
-                    await self.rpc.call("unpause", gid)
-            elif s == "complete":
-                return
-            elif s == "error":
-                raise AdapterError(redact(st.get("errorMessage") or "aria2 error")[:300],
-                                   retryable="timeout" in (st.get("errorMessage") or "").lower())
-            elif s == "removed":
-                raise AdapterError("download was removed from aria2")
-            elif self.torrent and total and done >= total and st.get("seeder") == "true":
-                return  # finished downloading; aria2 keeps seeding within its seed limits
-            await asyncio.sleep(1.5)
+            confirmed = bool((job.options or {}).get("confirmed"))
+            thr = int(float(self.cfg.g("limits.torrent_confirm_gb", 5.0)) * 1024**3)
+            while True:
+                st = await self.status(gid)
+                if st is None:
+                    raise AdapterError("aria2 lost the download", retryable=True)
+                follow = st.get("followedBy")
+                if follow:  # magnet metadata finished -> the real torrent has a new gid
+                    gid = follow[0]
+                    report(Progress(ext_id=gid))
+                    await asyncio.sleep(0.5)
+                    continue
+                total, done = int(st.get("totalLength") or 0), int(st.get("completedLength") or 0)
+                speed = int(st.get("downloadSpeed") or 0)
+                title = None
+                bt = (st.get("bittorrent") or {}).get("info") or {}
+                if bt.get("name"):
+                    title = bt["name"]
+                elif st.get("files"):
+                    title = Path(st["files"][0].get("path") or "").name or None
+                eta = int((total - done) / speed) if speed and total else None
+                report(Progress(done=done, total=total or None, speed=float(speed), eta=eta, title=title, ext_id=gid))
+
+                s = st["status"]
+                if s == "paused":
+                    if self.torrent and total:  # paused by pause-metadata: size is known now
+                        if total > thr and not confirmed:
+                            raise NeedsConfirm(total, title, "torrent")
+                        await self.rpc.call("unpause", gid)
+                    elif self.torrent:
+                        await self.rpc.call("unpause", gid)
+                elif s == "complete":
+                    return
+                elif s == "error":
+                    raise AdapterError(redact(st.get("errorMessage") or "aria2 error")[:300],
+                                       retryable="timeout" in (st.get("errorMessage") or "").lower())
+                elif s == "removed":
+                    raise AdapterError("download was removed from aria2")
+                elif self.torrent and total and done >= total and st.get("seeder") == "true":
+                    return  # finished downloading; aria2 keeps seeding within its seed limits
+                await asyncio.sleep(1.5)
+        finally:
+            jar.cleanup(cookies, temporary)
 
     async def stop(self, job: Any, *, remove: bool) -> None:
         if not job.ext_id:

@@ -9,7 +9,9 @@ import pytest
 
 from dlbot.adapters.base import AdapterError
 from dlbot.adapters.telegram import TelegramAdapter, safe_filename
+import dlbot.bot as bot_module
 from dlbot.bot import COMMAND_MENU, HELP, Bot, extract_message_urls, extract_urls, is_text_document, job_buttons, media_from_message, parse_inline_query, parse_method_tokens, parse_save_tokens
+from dlbot.cookiejar import CookieJarError, is_bundle_document, parse_bundle
 from dlbot.config import render_template
 
 
@@ -138,6 +140,35 @@ def test_handle_media_refuses_oversize():
              "file_name": "big.mp4", "mime": "video/mp4"}
     assert asyncio.run(bot.handle_media(1, media)) is True
     assert "at most 20 MB" in tg.sent[0]
+
+
+def test_cookie_bundle_parse_and_detection():
+    raw = b'{"version":1,"kind":"cookie-master-bot-bundle","site":"example.com","profile":"Default","recipient":"age1x","encrypted_cookies":"abc"}'
+    assert parse_bundle(raw)["site"] == "example.com"
+    with pytest.raises(CookieJarError):
+        parse_bundle(b'{"version":1,"kind":"other"}')
+    media = {"kind": "document", "file_name": "cookie-master-example.com-Default.json", "mime": "application/json"}
+    assert is_bundle_document(media)
+    assert not is_bundle_document({"kind": "document", "file_name": "links.txt", "mime": "text/plain"})
+
+
+def test_handle_media_imports_cookie_bundle(monkeypatch):
+    tg = FakeTG(b"bundle-bytes")
+    bot = make_bot(tg)
+
+    class FakeJar:
+        def __init__(self, cfg):
+            self.cfg = cfg
+
+        async def import_bundle_bytes(self, raw):
+            assert raw == b"bundle-bytes"
+            return "example.com", "Default"
+
+    monkeypatch.setattr(bot_module, "CookieJar", FakeJar)
+    media = {"kind": "document", "file_id": "d", "unique": "ud", "file_size": 12,
+             "file_name": "cookie-master-example.com-Default.json", "mime": "application/json"}
+    assert asyncio.run(bot.handle_media(1, media)) is True
+    assert tg.sent == ["🍪 Imported cookies: example.com / Default"]
 
 
 def test_bulk_file_queues_and_summarises():
