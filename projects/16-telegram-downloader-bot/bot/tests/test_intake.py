@@ -11,7 +11,7 @@ from dlbot.adapters.base import AdapterError
 from dlbot.adapters.telegram import TelegramAdapter, safe_filename
 import dlbot.bot as bot_module
 from dlbot.bot import COMMAND_MENU, HELP, Bot, extract_message_urls, extract_urls, is_text_document, job_buttons, media_from_message, parse_inline_query, parse_method_tokens, parse_save_tokens
-from dlbot.cookiejar import CookieJarError, is_bundle_document, parse_bundle
+from dlbot.cookiejar import CookieJar, CookieJarError, is_bundle_document, parse_bundle
 from dlbot.config import render_template
 
 
@@ -152,6 +152,20 @@ def test_cookie_bundle_parse_and_detection():
     assert not is_bundle_document({"kind": "document", "file_name": "links.txt", "mime": "text/plain"})
 
 
+def test_cookie_jar_list_and_selector_resolution(monkeypatch):
+    jar = CookieJar(FakeCfg())
+
+    async def fake_run(argv, timeout=30.0):
+        assert argv[-1] == "list"
+        return 0, "\nID     Site                            Profile               Saved At\n───────────────────────────────────────────────────────────────────────────\n1      www.karigoripathsala.com        Default               2026-12-03 18:55:25\n", ""
+
+    monkeypatch.setattr(jar, "_run", fake_run)
+    entries = asyncio.run(jar.list_entries())
+    assert entries == [{"id": "1", "site": "www.karigoripathsala.com", "profile": "Default", "saved_at": "2026-12-03 18:55:25"}]
+    assert asyncio.run(jar.resolve_selector("1")) == ("www.karigoripathsala.com", "Default")
+    assert asyncio.run(jar.resolve_selector("Default")) == ("www.karigoripathsala.com", "Default")
+
+
 def test_handle_media_imports_cookie_bundle(monkeypatch):
     tg = FakeTG(b"bundle-bytes")
     bot = make_bot(tg)
@@ -202,7 +216,7 @@ def test_job_buttons_by_state():
 
 
 def test_help_covers_every_intake_feature():
-    for phrase in ("several links", "20 MB", ".txt", "Reply:", "Guest:", "Pause"):
+    for phrase in ("several links", "20 MB", ".txt", "Reply:", "Guest:", "Pause", "/cookie list"):
         assert phrase in HELP
     descriptions = {c["command"]: c["description"] for c in COMMAND_MENU}
     assert "all download options" in descriptions["help"]
