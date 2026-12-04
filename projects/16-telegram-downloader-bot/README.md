@@ -85,6 +85,8 @@ Following [ADR-001](../../knowledge/architecture-decisions.md#adr-001-master-top
 
 ## 🤖 4. Bot Side (Thin Relay)
 
+**yt-dlp video jobs** always write the description and thumbnail as separate files, download English subtitles (manual or auto-generated, `en` only), remux/embed subtitles and thumbnail into MKV, then parse subtitles into `transcripts/*.txt` and delete the raw subtitle file after a successful parse. The audio preset is exempt because it has no video to embed into.
+
 **Input.** The bot accepts **bare links** (auto-detected, several per message), **Telegram media** (photos, videos, GIFs, documents, audio up to 20 MB), **bulk link files** (`.txt`/`.urls`/`.list` documents), **Cookie Master Bot encrypted cookie bundles** (`.json` documents, owner private chat only; `/cookie list` shows jar entries), **replies** that name a method, **guest-mode mentions**, or an **explicit command**:
 
 | Command | Meaning |

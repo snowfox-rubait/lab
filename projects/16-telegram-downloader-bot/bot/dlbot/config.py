@@ -85,7 +85,7 @@ DEFAULTS: dict[str, Any] = {
             "1080p": ["-f", "bv*[height<=1080]+ba/b[height<=1080]"],
             "720p": ["-f", "bv*[height<=720]+ba/b[height<=720]"],
             "480p": ["-f", "bv*[height<=480]+ba/b[height<=480]"],
-            "subs": ["--write-subs", "--write-auto-subs", "--sub-langs", "en.*"],
+            "subs": ["-f", "bv*+ba/b"],
         },
     },
 }

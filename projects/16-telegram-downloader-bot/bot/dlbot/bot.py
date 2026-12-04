@@ -74,6 +74,7 @@ Send links or media here; the home server downloads them. Files stay at home, ex
 /gdl <url>... [p=profile] [cookie=site/profile]
 /script — list registered scripts
 /script sub.py <url> — save a transcript .txt and send it back
+yt-dlp video jobs also save description + thumbnail, embed English subtitles/thumbnail into MKV, and write transcripts/*.txt.
 
 🍪 Cookies
 Send a Cookie Master Bot encrypted .json bundle here to import it.
