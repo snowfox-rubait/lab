@@ -45,14 +45,14 @@ def clean_subtitle(input_file: Path, output_file: Path) -> None:
 
 
 def output_name(subtitle: Path) -> str:
-    name = re.sub(r"\.[^.]+\.srt$", ".txt", subtitle.name)
+    name = re.sub(r"\.[^.]+\.(srt|vtt)$", ".txt", subtitle.name)
     name = name.replace("/", "_").replace("\\", "_").strip() or "transcript.txt"
     return name if name.endswith(".txt") else name + ".txt"
 
 
 def pick_subtitle(files: list[Path]) -> Path:
     def key(p: Path) -> tuple[int, int]:
-        exact_en = 1 if p.name.endswith(".en.srt") else 0
+        exact_en = 1 if re.search(r"\.en\.(srt|vtt)$", p.name) else 0
         return (exact_en, p.stat().st_size)
 
     return max(files, key=key)
@@ -66,8 +66,8 @@ def build_command(url: str, tmpdir: Path, cookie_file: str | None) -> list[str]:
         "--skip-download",
         "--write-subs",
         "--write-auto-subs",
-        "--sub-langs", "en,en.*",
-        "--convert-subs", "srt",
+        "--sub-langs", "en",
+        "--sub-format", "vtt/srt/best",
         "--no-progress",
         "-o", str(tmpdir / "%(title)s [%(id)s].%(ext)s"),
     ]
@@ -104,17 +104,17 @@ def main(argv: list[str] | None = None) -> int:
             stderr=subprocess.STDOUT,
             timeout=1800,
         )
-        if result.returncode != 0:
+        subtitle_files = sorted([*tmpdir.glob("*.srt"), *tmpdir.glob("*.vtt")])
+        if result.returncode != 0 and not subtitle_files:
             tail = "\n".join((result.stdout or "").splitlines()[-8:])
             print(tail or f"yt-dlp exited with {result.returncode}", file=sys.stderr)
             return result.returncode
 
-        srt_files = sorted(tmpdir.glob("*.srt"))
-        if not srt_files:
+        if not subtitle_files:
             print("No English subtitles found for this URL", file=sys.stderr)
             return 2
 
-        subtitle = pick_subtitle(srt_files)
+        subtitle = pick_subtitle(subtitle_files)
         output = transcripts / output_name(subtitle)
         clean_subtitle(subtitle, output)
         if not output.read_text(encoding="utf-8").strip():
