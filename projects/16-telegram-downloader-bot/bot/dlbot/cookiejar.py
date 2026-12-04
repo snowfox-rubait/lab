@@ -12,6 +12,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -132,7 +133,7 @@ class CookieJar:
                 entries.append({"id": m.group(1), "site": m.group(2), "profile": m.group(3).strip(), "saved_at": m.group(4)})
         return entries
 
-    async def resolve_selector(self, selector: str) -> tuple[str, str]:
+    async def resolve_entry(self, selector: str) -> dict[str, str]:
         entries = await self.list_entries()
         sel = selector.strip()
         if "/" in sel:
@@ -145,7 +146,41 @@ class CookieJar:
         if len(matches) != 1:
             choices = ", ".join(f"{e['site']}/{e['profile']}" for e in entries) or "none"
             raise CookieJarError(f"cookie selector '{selector}' matched {len(matches)} entries; use site/profile. Known: {choices}"[:240])
-        return matches[0]["site"], matches[0]["profile"]
+        return matches[0]
+
+    async def resolve_selector(self, selector: str) -> tuple[str, str]:
+        entry = await self.resolve_entry(selector)
+        return entry["site"], entry["profile"]
+
+    @staticmethod
+    def _cookie_file_expired(path: Path) -> bool:
+        """True when a Netscape cookie file has cookies and every one is expired.
+
+        Session cookies (expiry 0) count as usable. Server-side revocation is not
+        observable here; this only catches timestamp-expired cookie files.
+        """
+        now = int(time.time())
+        saw_cookie = False
+        try:
+            lines = path.read_text(errors="replace").splitlines()
+        except OSError:
+            return False
+        for line in lines:
+            if line.startswith("#HttpOnly_"):
+                line = line[len("#HttpOnly_"):]
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 7:
+                continue
+            saw_cookie = True
+            try:
+                expiry = int(float(parts[4]))
+            except ValueError:
+                continue
+            if expiry == 0 or expiry > now:
+                return False
+        return saw_cookie
 
     async def cookie_path(self, profile: str | None, job_id: int | str, selector: str | None = None) -> tuple[str | None, bool]:
         """Return (cookie path, is_temporary).
@@ -174,6 +209,9 @@ class CookieJar:
         if rc != 0:
             msg = redact((err or _stdout).strip().splitlines()[-1] if (err or _stdout).strip() else "cookie-jar materialize failed")
             raise CookieJarError(msg[:200])
+        if self._cookie_file_expired(out):
+            self.cleanup(str(out), True)
+            raise CookieJarError(f"cookie expired for {site}/{jar_profile}; re-import it or unpin it")
         return str(out), True
 
     def cleanup(self, path: str | None, temporary: bool) -> None:

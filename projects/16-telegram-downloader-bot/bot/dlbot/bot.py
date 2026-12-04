@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -76,8 +77,11 @@ Send links or media here; the home server downloads them. Files stay at home, ex
 
 🍪 Cookies
 Send a Cookie Master Bot encrypted .json bundle here to import it.
-/cookie list — show cookie-jar entries
-cookie=site/profile overrides cookies for one job.
+/cookie list — show cookie-jar entries and pins
+/cookie pins — show scoped cookie pins
+/cookie unpin <host|all> — clear cookie pins
+cookie=site/profile — use that cookie and pin it for that tool + site
+Every queued download says which cookie it used and how it was selected.
 
 🧲 Torrents
 Magnets and .torrent links are accepted, but torrent jobs stay held until the VPN torrent stack is enabled.
@@ -119,6 +123,8 @@ def fmt_job(j: Job, detail: bool = False) -> str:
         parts.append(f"error: {j.error}")
     if detail:
         parts.append(f"state: {j.state} · attempts: {j.attempts} · dir: {j.dirname or '-'}")
+        if j.options.get("cookie_report"):
+            parts.append(str(j.options["cookie_report"]))
     return "\n".join(parts)
 
 
@@ -142,6 +148,32 @@ def job_buttons(j: Job) -> list[list[tuple[str, str]]] | None:
     if j.state in ("failed", "cancelled"):
         return [[("Retry", f"j:{j.id}:retry")]]
     return None
+
+
+def normalize_cookie_host(url_or_host: str | None) -> str:
+    raw = (url_or_host or "").strip()
+    host = (urlsplit(raw).hostname if "://" in raw else raw).lower().rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    return host
+
+
+def cookie_scope(adapter: str, url: str | None, script: str | None = None) -> str | None:
+    host = normalize_cookie_host(url)
+    if not host or adapter in ("torrent", "telegram"):
+        return None
+    if adapter == "script":
+        return f"script:{script or ''}:{host}"
+    return f"{adapter}:{host}"
+
+
+def cookie_scope_label(scope: str | None) -> str:
+    if not scope:
+        return "this site"
+    parts = scope.split(":")
+    if parts[0] == "script" and len(parts) >= 3:
+        return f"script {parts[1]} · {parts[-1]}"
+    return f"{NAMES.get(parts[0], parts[0])} · {parts[-1]}"
 
 
 def extract_urls(text: str) -> list[str]:
@@ -435,6 +467,31 @@ class Bot:
                                [[("yt-dlp", f"x:{tok}:ytdlp"), ("aria2", f"x:{tok}:aria2"), ("gallery-dl", f"x:{tok}:gallerydl")],
                                 [("Cancel", f"x:{tok}:no")]])
             return "prompt"
+        if not options.get("cookie_source"):
+            if options.get("cookie_selector"):
+                options["cookie_source"] = "explicit"
+            elif profile is not None:
+                options["cookie_source"] = "profile"
+            else:
+                pin = self._pin_for(dec.adapter, url, options.get("script"))
+                if pin:
+                    scope, record = pin
+                    try:
+                        entry = await self._validate_cookie_selector(str(record["selector"]))
+                    except CookieJarError as e:
+                        if not bulk:
+                            await self.tg.send(cid, f"🚫 Pinned cookie unavailable for {cookie_scope_label(scope)}: {e}")
+                        return "refused"
+                    options.update({
+                        "cookie_selector": f"{entry['site']}/{entry['profile']}",
+                        "cookie_source": "pin",
+                        "cookie_scope": scope,
+                        "cookie_saved_at": entry.get("saved_at"),
+                    })
+                elif dec.profile:
+                    options["cookie_source"] = "rule"
+                else:
+                    options["cookie_source"] = "none"
         if dec.size_hint:
             options.setdefault("size_hint", dec.size_hint)
         if not skip_dup:
@@ -465,11 +522,17 @@ class Bot:
         return "queued"
 
     async def _enqueue(self, cid: int, url: str, adapter: str, preset: str | None, profile: str | None, options: dict) -> Job:
+        options = dict(options)
+        if adapter in ("ytdlp", "gallerydl", "aria2", "script"):
+            options["cookie_report"] = self._cookie_report(adapter, profile, options, url)
         display = "script:" + options["script"] if adapter == "script" and url.startswith("script://") else redact_url(url)
         job = self.db.create_job(url=url, display=display, adapter=adapter, preset=preset, profile=profile,
                                  options=options, chat_id=cid)
+        self._remember_cookie_pin(adapter, url, options)
         text = render_template(str(self.cfg.g("messages.queued", "📥 #{id} queued · {adapter}\n{title}")),
                                template_values(job, title=display), "📥 #{id} queued · {adapter}\n{title}")
+        if options.get("cookie_report"):
+            text += "\n" + str(options["cookie_report"])
         sent = await self.tg.send(cid, text, job_buttons(job))
         self.db.update(job.id, msg_id=sent["message_id"])
         self.sched.wake.set()
@@ -742,15 +805,89 @@ class Bot:
                 preset = t
         return preset, profile, cookie
 
+    def _cookie_pins(self) -> dict[str, dict[str, Any]]:
+        if not self.db or not hasattr(self.db, "meta_get"):
+            return {}
+        try:
+            raw = self.db.meta_get("cookie_pins", "{}") or "{}"
+            pins = json.loads(raw)
+        except Exception:  # noqa: BLE001 - corrupt pin state must not break intake
+            return {}
+        return pins if isinstance(pins, dict) else {}
+
+    def _save_cookie_pins(self, pins: dict[str, dict[str, Any]]) -> None:
+        if not self.db or not hasattr(self.db, "meta_set"):
+            return
+        self.db.meta_set("cookie_pins", json.dumps(pins, sort_keys=True) if pins else None)
+
+    def _pin_for(self, adapter: str, url: str | None, script: str | None = None) -> tuple[str, dict[str, Any]] | None:
+        scope = cookie_scope(adapter, url, script)
+        if not scope:
+            return None
+        pin = self._cookie_pins().get(scope)
+        return (scope, pin) if isinstance(pin, dict) and pin.get("selector") else None
+
+    def _remember_cookie_pin(self, adapter: str, url: str | None, options: dict) -> None:
+        if not options.get("cookie_explicit") or not options.get("cookie_selector"):
+            return
+        scope = cookie_scope(adapter, url, options.get("script"))
+        if not scope:
+            return
+        selector = str(options["cookie_selector"])
+        site, _, profile = selector.partition("/")
+        pins = self._cookie_pins()
+        pins[scope] = {
+            "selector": selector,
+            "site": site,
+            "profile": profile,
+            "host": normalize_cookie_host(url),
+            "adapter": adapter,
+            "script": options.get("script"),
+            "saved_at": options.get("cookie_saved_at"),
+            "updated_at": int(time.time()),
+        }
+        self._save_cookie_pins(pins)
+
+    def _cookie_report(self, adapter: str, profile: str | None, options: dict, url: str | None = None) -> str:
+        selector = options.get("cookie_selector")
+        source = options.get("cookie_source")
+        if selector:
+            if source == "pin":
+                return f"🍪 Cookie: {selector} · pinned for {cookie_scope_label(options.get('cookie_scope'))}"
+            scope = cookie_scope(adapter, url or options.get("cookie_url"), options.get("script"))
+            pinned = f" · pinned for {cookie_scope_label(scope)}" if scope else ""
+            return f"🍪 Cookie: {selector} · explicit cookie= override{pinned}"
+        jar = self.cfg.profile_cookie_jar(profile) if profile and hasattr(self.cfg, "profile_cookie_jar") else None
+        if jar:
+            how = "explicit profile" if source == "profile" else "domain-rule profile"
+            return f"🍪 Cookie: {jar[0]}/{jar[1]} · {how} {profile}"
+        static = self.cfg.profile_cookies(profile) if profile and hasattr(self.cfg, "profile_cookies") else None
+        if static:
+            how = "explicit profile" if source == "profile" else "domain-rule profile"
+            return f"🍪 Cookie: static profile cookies · {how} {profile}"
+        return "🍪 Cookie: none"
+
+    async def _validate_cookie_selector(self, selector: str) -> dict[str, str]:
+        jar = CookieJar(self.cfg)
+        entry = await jar.resolve_entry(selector)
+        path, temporary = await jar.cookie_path(None, "pin-check", selector=f"{entry['site']}/{entry['profile']}")
+        jar.cleanup(path, temporary)
+        return entry
+
     async def _cookie_options(self, cid: int, cookie: str | None) -> dict | None:
         if not cookie:
             return {}
         try:
-            site, profile = await CookieJar(self.cfg).resolve_selector(cookie)
+            entry = await self._validate_cookie_selector(cookie)
         except CookieJarError as e:
             await self.tg.send(cid, f"🚫 {e}")
             return None
-        return {"cookie_selector": f"{site}/{profile}"}
+        return {
+            "cookie_selector": f"{entry['site']}/{entry['profile']}",
+            "cookie_source": "explicit",
+            "cookie_explicit": True,
+            "cookie_saved_at": entry.get("saved_at"),
+        }
 
     async def c_ytdlp(self, cid: int, args: str) -> None:
         urls, rest = self._split_multi(args)
@@ -815,10 +952,34 @@ class Bot:
         options = await self._cookie_options(cid, cookie)
         if options is None:
             return
-        if profile is None and "cookie_selector" not in options and url:
-            rule = match_rule((urlsplit(url).hostname or "").lower(), self.cfg.rules)
-            if rule:
-                profile = rule.get("profile")
+        if options.get("cookie_selector"):
+            options.setdefault("cookie_source", "explicit")
+        elif profile is not None:
+            options["cookie_source"] = "profile"
+        elif url:
+            pin = self._pin_for("script", url, name)
+            if pin:
+                scope, record = pin
+                try:
+                    entry = await self._validate_cookie_selector(str(record["selector"]))
+                except CookieJarError as e:
+                    await self.tg.send(cid, f"🚫 Pinned cookie unavailable for {cookie_scope_label(scope)}: {e}")
+                    return
+                options.update({
+                    "cookie_selector": f"{entry['site']}/{entry['profile']}",
+                    "cookie_source": "pin",
+                    "cookie_scope": scope,
+                    "cookie_saved_at": entry.get("saved_at"),
+                })
+            else:
+                rule = match_rule((urlsplit(url).hostname or "").lower(), self.cfg.rules)
+                if rule and rule.get("profile"):
+                    profile = rule.get("profile")
+                    options["cookie_source"] = "rule"
+                else:
+                    options["cookie_source"] = "none"
+        else:
+            options["cookie_source"] = "none"
         await self._enqueue(cid, url or f"script://{name}", "script", None, profile, {"script": name, **options})
 
     # ================================================================ management commands
@@ -970,23 +1131,66 @@ class Bot:
         await self.tg.send(cid, "Domain rules (read-only):\n" + "\n".join(lines))
 
     async def c_cookie(self, cid: int, a: str) -> None:
-        if a.strip() not in ("", "list"):
-            await self.tg.send(cid, "Usage: /cookie list")
+        parts = a.split()
+        if parts[:1] == ["pins"]:
+            pins = self._cookie_pins()
+            if not pins:
+                await self.tg.send(cid, "🍪 Cookie pins: none. Use cookie=site/profile on a download to pin it for that tool + site.")
+                return
+            lines = ["🍪 Cookie pins"]
+            for scope in sorted(pins):
+                pin = pins[scope]
+                lines.append(f"• {cookie_scope_label(scope)} → {pin.get('selector')} (saved {pin.get('saved_at') or '?'})")
+            await self.tg.send(cid, "\n".join(lines))
+            return
+        if parts[:1] == ["unpin"]:
+            if len(parts) != 2:
+                await self.tg.send(cid, "Usage: /cookie unpin <host|all>")
+                return
+            pins = self._cookie_pins()
+            target = parts[1].lower()
+            if target == "all":
+                removed = len(pins)
+                pins = {}
+            else:
+                host = normalize_cookie_host(target)
+                keep = {scope: pin for scope, pin in pins.items()
+                        if scope != target and normalize_cookie_host(str(pin.get("host") or "")) != host}
+                removed = len(pins) - len(keep)
+                pins = keep
+            self._save_cookie_pins(pins)
+            await self.tg.send(cid, f"🍪 Cookie pins removed: {removed}")
+            return
+        if parts not in ([], ["list"]):
+            await self.tg.send(cid, "Usage: /cookie list · /cookie pins · /cookie unpin <host|all>")
             return
         try:
             entries = await CookieJar(self.cfg).list_entries()
         except CookieJarError as e:
             await self.tg.send(cid, f"🚫 Cookie jar unavailable: {e}")
             return
-        if not entries:
+        pins = self._cookie_pins()
+        if not entries and not pins:
             await self.tg.send(cid, "🍪 Cookie jar is empty. Send a Cookie Master Bot encrypted bundle .json to import cookies.")
             return
         lines = ["🍪 Cookies"]
+        if not entries:
+            lines.append("Cookie jar is empty. Send a Cookie Master Bot encrypted bundle .json to import cookies.")
         for e in entries:
+            selector = f"{e['site']}/{e['profile']}"
             used_by = [name for name in getattr(self.cfg, "profiles", {}) if self.cfg.profile_cookie_jar(name) == (e["site"], e["profile"])]
+            pinned = [cookie_scope_label(scope) for scope, pin in sorted(pins.items()) if pin.get("selector") == selector]
             suffix = f" · used by {', '.join(sorted(used_by))}" if used_by else ""
+            if pinned:
+                suffix += f" · pinned for {', '.join(pinned)}"
             lines.append(f"• {e['site']} / {e['profile']} (id {e['id']}, saved {e['saved_at']}){suffix}")
-        lines.append("Override one job with cookie=site/profile.")
+        if pins:
+            lines.append("Pins:")
+            for scope in sorted(pins):
+                lines.append(f"• {cookie_scope_label(scope)} → {pins[scope].get('selector')}")
+        else:
+            lines.append("Pins: none")
+        lines.append("Use cookie=site/profile to select and pin a cookie for that tool + site.")
         await self.tg.send(cid, "\n".join(lines))
 
     async def c_update(self, cid: int, _a: str) -> None:

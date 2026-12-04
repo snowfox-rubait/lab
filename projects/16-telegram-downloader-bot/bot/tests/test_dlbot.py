@@ -245,7 +245,7 @@ def test_script_command_uses_domain_rule_profile(cfg, db, monkeypatch):
     monkeypatch.setattr("dlbot.bot.ssrf.check_url", ok_url)
     asyncio.run(bot.c_script(123, "sub.py https://www.youtube.com/watch?v=x"))
     assert seen == {"url": "https://www.youtube.com/watch?v=x", "adapter": "script",
-                    "profile": "youtube", "options": {"script": "sub.py"}}
+                    "profile": "youtube", "options": {"script": "sub.py", "cookie_source": "rule"}}
 
 
 def test_bot_send_files_only_sends_configured_transcripts(cfg, db, tmp_path):
