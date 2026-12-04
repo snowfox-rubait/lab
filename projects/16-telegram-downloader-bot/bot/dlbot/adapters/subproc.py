@@ -142,5 +142,7 @@ class ScriptAdapter(Adapter):
             watcher.cancel()
             jar.cleanup(cookies, temporary)
         if rc != 0:
-            raise AdapterError(redact(tail[-1] if tail else f"script exited with {rc}")[:300])
+            msg = redact(tail[-1] if tail else f"script exited with {rc}")[:300]
+            raise AdapterError(msg, retryable=any(k in msg.lower() for k in (
+                "429", "too many requests", "timed out", "timeout", "connection reset", "temporary failure")))
         report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))
