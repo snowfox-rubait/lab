@@ -229,6 +229,25 @@ def test_script_must_be_registered_root_owned(cfg, tmp_path):
         s.resolve("../x")                                              # outside scripts dir
 
 
+def test_script_command_uses_domain_rule_profile(cfg, db, monkeypatch):
+    cfg.scripts = {"sub.py": {"path": "/opt/dlbot/scripts/sub.py", "needs_url": True}}
+    cfg.rules = [{"domain": "youtube.com", "adapter": "ytdlp", "profile": "youtube"}]
+    bot = Bot(cfg, db, object(), None, {}, object())  # type: ignore[arg-type]
+    seen = {}
+
+    async def fake_enqueue(cid, url, adapter, preset, profile, options):
+        seen.update(url=url, adapter=adapter, profile=profile, options=options)
+
+    async def ok_url(url):
+        return None
+
+    monkeypatch.setattr(bot, "_enqueue", fake_enqueue)
+    monkeypatch.setattr("dlbot.bot.ssrf.check_url", ok_url)
+    asyncio.run(bot.c_script(123, "sub.py https://www.youtube.com/watch?v=x"))
+    assert seen == {"url": "https://www.youtube.com/watch?v=x", "adapter": "script",
+                    "profile": "youtube", "options": {"script": "sub.py"}}
+
+
 def test_bot_send_files_only_sends_configured_transcripts(cfg, db, tmp_path):
     cfg.scripts["sub.py"] = {"send_files": ["transcripts/*.txt"]}
     jobdir = Path(cfg.path("downloads")) / "job1"

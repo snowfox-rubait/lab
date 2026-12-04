@@ -34,5 +34,6 @@ def test_build_command_is_single_video_and_uses_cookie_file(tmp_path):
     assert "--yes-playlist" not in cmd
     assert cmd[cmd.index("--sub-langs") + 1] == "en"
     assert cmd[cmd.index("--sub-format") + 1] == "vtt/srt/best"
+    assert cmd[cmd.index("--retries") + 1] == "3"
     assert cmd[cmd.index("--cookies") + 1] == str(cookie)
     assert cmd[-2:] == ["--", "https://example.com/watch?v=1"]

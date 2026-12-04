@@ -68,6 +68,9 @@ def build_command(url: str, tmpdir: Path, cookie_file: str | None) -> list[str]:
         "--write-auto-subs",
         "--sub-langs", "en",
         "--sub-format", "vtt/srt/best",
+        "--retries", "3",
+        "--retry-sleep", "5",
+        "--sleep-requests", "1",
         "--no-progress",
         "-o", str(tmpdir / "%(title)s [%(id)s].%(ext)s"),
     ]

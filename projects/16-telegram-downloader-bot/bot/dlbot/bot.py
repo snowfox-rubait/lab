@@ -15,10 +15,11 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import ssrf
 from .adapters.base import Adapter, NeedsConfirm, capture, clean_env
-from .classify import Decision, classify, is_magnet
+from .classify import Decision, classify, is_magnet, match_rule
 from .config import human_bytes, parse_rate, render_template
 from .cookiejar import CookieJar, CookieJarError, is_bundle_document
 from .db import DB, TERMINAL, Job, normalize_url
@@ -814,6 +815,10 @@ class Bot:
         options = await self._cookie_options(cid, cookie)
         if options is None:
             return
+        if profile is None and "cookie_selector" not in options and url:
+            rule = match_rule((urlsplit(url).hostname or "").lower(), self.cfg.rules)
+            if rule:
+                profile = rule.get("profile")
         await self._enqueue(cid, url or f"script://{name}", "script", None, profile, {"script": name, **options})
 
     # ================================================================ management commands
