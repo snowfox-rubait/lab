@@ -778,7 +778,7 @@ class Bot:
             await self.tg.send(cid, "Registered scripts:\n" + ("\n".join("• " + n for n in names) or "(none; see scripts.toml)"))
             return
         url, rest = self._split(args)
-        _preset, _profile, cookie = self._tokens(rest)
+        _preset, profile, cookie = self._tokens(rest)
         name = next((t for t in rest if not t.startswith(("p=", "profile=", "cookie="))), args.split()[0]).strip()
         if name not in self.cfg.scripts:
             await self.tg.send(cid, f"'{name}' is not a registered script.\n" + "\n".join("• " + n for n in names))
@@ -796,7 +796,7 @@ class Bot:
         options = await self._cookie_options(cid, cookie)
         if options is None:
             return
-        await self._enqueue(cid, url or f"script://{name}", "script", None, None, {"script": name, **options})
+        await self._enqueue(cid, url or f"script://{name}", "script", None, profile, {"script": name, **options})
 
     # ================================================================ management commands
     async def c_help(self, cid: int, _a: str) -> None:
@@ -987,6 +987,31 @@ class Bot:
             except TelegramError:
                 pass
         await self.tg.send(cid, text)  # a NEW message so the phone actually notifies
+
+    async def send_files(self, job: Job) -> None:
+        """Send configured script outputs back to chat (transcripts only by config)."""
+        if job.adapter != "script":
+            return
+        entry = self.cfg.scripts.get(str((job.options or {}).get("script", "")), {})
+        patterns = entry.get("send_files") or []
+        if not patterns:
+            return
+        cid = job.chat_id or self.owner
+        jobdir = (self.cfg.path("downloads") / (job.dirname or "")).resolve()
+        limit = self._tg_max_bytes()
+        sent = 0
+        for pattern in patterns:
+            for path in sorted(jobdir.glob(str(pattern))):
+                if sent >= 5:
+                    return
+                resolved = path.resolve()
+                if jobdir not in resolved.parents or path.is_symlink() or not resolved.is_file():
+                    continue
+                if resolved.stat().st_size > limit:
+                    await self.tg.send(cid, f"📄 #{job.id} transcript saved on the server, but it is too large to send back.")
+                    continue
+                await self.tg.send_document(cid, resolved, caption=f"📄 #{job.id} transcript")
+                sent += 1
 
     async def ask_confirm(self, job: Job, nc: NeedsConfirm) -> None:
         tok = self._pend("confirm", {"job_id": job.id})

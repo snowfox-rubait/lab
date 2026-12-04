@@ -15,6 +15,11 @@ python3 -m venv /opt/dlbot/venv
 # same-version local installs can be skipped by pip, so always refresh the package itself
 /opt/dlbot/venv/bin/pip install --disable-pip-version-check -q --force-reinstall --no-deps "$SRC/bot"
 install -d -m 755 /opt/dlbot/scripts
+if [ -d "$SRC/scripts" ]; then
+  for f in "$SRC"/scripts/*.py; do
+    [ -f "$f" ] && install -m 755 -o root -g root "$f" "/opt/dlbot/scripts/$(basename "$f")"
+  done
+fi
 
 echo "[2/7] config files (existing ones are never overwritten)"
 install -d -m 750 -o root -g dl $ETC $ETC/profiles
@@ -27,6 +32,18 @@ for f in rules scripts; do
     chown root:dl "$ETC/$f.toml"; chmod 640 "$ETC/$f.toml"
   fi
 done
+if ! grep -q '^\[script\."sub\.py"\]' "$ETC/scripts.toml"; then
+  cat >> "$ETC/scripts.toml" <<'EOF'
+
+[script."sub.py"]
+path = "/opt/dlbot/scripts/sub.py"
+needs_url = true
+args = []
+timeout_minutes = 30
+send_files = ["transcripts/*.txt"]
+EOF
+  chown root:dl "$ETC/scripts.toml"; chmod 640 "$ETC/scripts.toml"
+fi
 
 echo "[3/7] secrets (generated here, never leave this machine)"
 rand() { "$VPY" -c "import secrets; print(secrets.token_hex($1))"; }

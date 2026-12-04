@@ -13,7 +13,7 @@
 
 ## 🎯 1. What It Is
 
-A **single-user Telegram bot that acts as a remote control for the home server.** You send a link from your phone and the server downloads it while you are away. **Files stay at home; the bot never sends them back by default.**
+A **single-user Telegram bot that acts as a remote control for the home server.** You send a link from your phone and the server downloads it while you are away. **Files stay at home; the bot never sends them back by default.** The one configured exception is `/script sub.py <url>`: its cleaned transcript is saved under the job's `transcripts/` directory and sent back as a `.txt` document.
 
 The design is split in two on purpose:
 
@@ -157,7 +157,7 @@ Illegal transitions are rejected in code. Every transition is recorded with a ti
 | **aria2 (torrent)** | JSON-RPC to an aria2 container **inside gluetun's network namespace** | Metadata is fetched first (`pause-metadata`), then big torrents prompt via buttons. |
 | **gallery-dl** | subprocess, argv array, server-side config | Cookies referenced by profile name. |
 | **telegram media** | Bot API `getFile` + streamed download to a `.part` file, then rename | Photos (largest size), videos, GIFs, documents and audio; capped by `limits.telegram_max_mb` (default 20, the Bot API ceiling). Voice, video notes and stickers are refused. `.torrent` documents are saved as files, not auto-started. |
-| **custom scripts** | named entries in `scripts.toml`, run via `prlimit`, clean env, cwd = job dir | `/script` with no argument lists the registered names. |
+| **custom scripts** | named entries in `scripts.toml`, run via `prlimit`, clean env, cwd = job dir | `/script` with no argument lists the registered names. `sub.py` downloads English subtitles for one URL, writes `transcripts/*.txt`, and sends that transcript back. |
 
 ### 5.4 Pipeline
 
