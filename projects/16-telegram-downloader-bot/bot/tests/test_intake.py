@@ -38,8 +38,17 @@ class FakeTG:
 
 
 class FakeDB:
-    def meta_get(self, key):
-        return "42" if key == "owner_id" else None
+    def __init__(self):
+        self.meta = {"owner_id": "42"}
+
+    def meta_get(self, key, default=None):
+        return self.meta.get(key, default)
+
+    def meta_set(self, key, value):
+        if value is None:
+            self.meta.pop(key, None)
+        else:
+            self.meta[key] = value
 
 
 def make_bot(tg=None):
@@ -230,3 +239,43 @@ def test_command_menu_commands_are_dispatched():
     menu = {c["command"] for c in COMMAND_MENU}
     assert menu <= set(bot.cmds)
     assert bot.cmds["cookie"].__func__ is Bot.c_cookie
+
+
+def test_cookie_pins_are_scoped_and_reported():
+    bot = make_bot()
+    bot.db = FakeDB()
+    options = {"cookie_selector": "youtube.com/Default", "cookie_source": "explicit",
+               "cookie_explicit": True, "cookie_saved_at": "2026-12-04 00:00:00"}
+    bot._remember_cookie_pin("ytdlp", "https://www.youtube.com/watch?v=x", options)
+    pin = bot._pin_for("ytdlp", "https://youtube.com/watch?v=y")
+    assert pin is not None and pin[0] == "ytdlp:youtube.com"
+    assert pin[1]["selector"] == "youtube.com/Default"
+    assert bot._pin_for("gallerydl", "https://youtube.com/watch?v=y") is None
+    assert bot._pin_for("ytdlp", "https://example.com/watch?v=y") is None
+    assert "explicit cookie= override" in bot._cookie_report("ytdlp", None, options, "https://www.youtube.com/watch?v=x")
+    pinned = {"cookie_selector": "youtube.com/Default", "cookie_source": "pin", "cookie_scope": "ytdlp:youtube.com"}
+    assert bot._cookie_report("ytdlp", None, pinned) == "🍪 Cookie: youtube.com/Default · pinned for yt-dlp · youtube.com"
+    assert bot._cookie_report("ytdlp", None, {}) == "🍪 Cookie: none"
+
+
+def test_cookie_pins_command_and_unpin():
+    tg = FakeTG()
+    bot = make_bot(tg)
+    bot.db = FakeDB()
+    bot._remember_cookie_pin("script", "https://www.youtube.com/watch?v=x",
+                             {"script": "sub.py", "cookie_selector": "youtube.com/Default",
+                              "cookie_explicit": True, "cookie_saved_at": "2026-12-04 00:00:00"})
+    asyncio.run(bot.c_cookie(42, "pins"))
+    assert "script sub.py · youtube.com" in tg.sent[-1]
+    asyncio.run(bot.c_cookie(42, "unpin youtube.com"))
+    assert tg.sent[-1] == "🍪 Cookie pins removed: 1"
+    assert bot._cookie_pins() == {}
+
+
+def test_cookie_file_expiry_detection(tmp_path):
+    expired = tmp_path / "expired.txt"
+    expired.write_text(".youtube.com\tTRUE\t/\tTRUE\t1\tSID\tsecret\n")
+    session = tmp_path / "session.txt"
+    session.write_text(".youtube.com\tTRUE\t/\tTRUE\t0\tSID\tsecret\n")
+    assert CookieJar._cookie_file_expired(expired) is True
+    assert CookieJar._cookie_file_expired(session) is False
