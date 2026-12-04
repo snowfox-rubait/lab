@@ -9,53 +9,13 @@ this script never reads browser profiles.
 from __future__ import annotations
 
 import argparse
-import html
 import os
-import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-TIMESTAMP = re.compile(
-    r"^\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->\s+\d{2}:\d{2}:\d{2}[,.]\d{3}"
-)
-TAG = re.compile(r"<[^>]+>")
-SPACE = re.compile(r"\s+")
-
-
-def clean_srt_text(text: str) -> str:
-    out: list[str] = []
-    last = ""
-    for raw in text.splitlines():
-        line = SPACE.sub(" ", html.unescape(TAG.sub("", raw))).strip()
-        if not line or line.isdigit() or TIMESTAMP.match(line):
-            continue
-        if line in {"WEBVTT", "Kind: captions", "Language: en"} or line.startswith(("NOTE", "STYLE")):
-            continue
-        if line == last:  # rolling auto-captions repeat the previous line
-            continue
-        out.append(line)
-        last = line
-    return "\n".join(out) + ("\n" if out else "")
-
-
-def clean_subtitle(input_file: Path, output_file: Path) -> None:
-    output_file.write_text(clean_srt_text(input_file.read_text(encoding="utf-8", errors="replace")), encoding="utf-8")
-
-
-def output_name(subtitle: Path) -> str:
-    name = re.sub(r"\.[^.]+\.(srt|vtt)$", ".txt", subtitle.name)
-    name = name.replace("/", "_").replace("\\", "_").strip() or "transcript.txt"
-    return name if name.endswith(".txt") else name + ".txt"
-
-
-def pick_subtitle(files: list[Path]) -> Path:
-    def key(p: Path) -> tuple[int, int]:
-        exact_en = 1 if re.search(r"\.en\.(srt|vtt)$", p.name) else 0
-        return (exact_en, p.stat().st_size)
-
-    return max(files, key=key)
+from dlbot.subtitles import clean_srt_text, clean_subtitle, output_name, pick_subtitle
 
 
 def build_command(url: str, tmpdir: Path, cookie_file: str | None) -> list[str]:

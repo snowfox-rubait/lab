@@ -8,6 +8,7 @@ from typing import Any
 
 from ..cookiejar import CookieJar, CookieJarError
 from ..redact import redact
+from ..subtitles import write_transcripts
 from .base import (Adapter, AdapterError, Progress, Report, capture, clean_env, dir_size,
                    run_proc, watch_dir)
 
@@ -60,6 +61,21 @@ class YtDlp(Adapter):
             argv += ["--cookies", cookies]
         if rate:
             argv += ["--limit-rate", str(rate)]
+        if preset != "audio":
+            argv += [
+                "--write-description",
+                "--write-thumbnail",
+                "--convert-thumbnails", "jpg",
+                "--write-subs",
+                "--write-auto-subs",
+                "--sub-langs", "en",
+                "--sub-format", "vtt/srt",
+                "--embed-subs",
+                "--embed-thumbnail",
+                "--merge-output-format", "mkv",
+                "--remux-video", "mkv",
+                "--no-write-playlist-metafiles",
+            ]
         argv += list(presets[preset])
         argv += ["--", url]  # "--" so a hostile URL can never be parsed as an option
         return argv
@@ -97,6 +113,8 @@ class YtDlp(Adapter):
                 errs = [ln for ln in tail if ln.startswith("ERROR")] or tail[-1:]
                 msg = redact(errs[-1] if errs else f"yt-dlp exited with {rc}")[:300]
                 raise AdapterError(msg, retryable=any(k in msg.lower() for k in _RETRYABLE))
+            if (job.preset or self.cfg.g("ytdlp.default_preset", "best")) != "audio":
+                await asyncio.to_thread(write_transcripts, jobdir)
             report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))
         finally:
             jar.cleanup(cookies, temporary)

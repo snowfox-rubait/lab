@@ -177,6 +177,16 @@ def test_ytdlp_argv_is_safe(cfg):
     assert "--exec" not in argv and argv[-2:] == ["--", hostile]       # URL is one element after "--"
     assert argv[argv.index("--proxy") + 1] == ""                       # downloads never inherit a proxy
     assert "--no-playlist" in argv
+    assert "--write-description" not in argv                           # audio extraction has no video to embed into
+
+    video = a.build_argv(job(preset="best"), "https://example.com/v", Path("/srv/downloads/1-x"))
+    for flag in ("--write-description", "--write-thumbnail", "--write-subs", "--write-auto-subs",
+                 "--embed-subs", "--embed-thumbnail", "--no-write-playlist-metafiles"):
+        assert flag in video
+    assert video[video.index("--sub-langs") + 1] == "en"
+    assert video[video.index("--sub-format") + 1] == "vtt/srt"
+    assert video[video.index("--merge-output-format") + 1] == "mkv"
+    assert video[video.index("--remux-video") + 1] == "mkv"
 
 
 def test_ytdlp_unknown_preset_rejected(cfg):
