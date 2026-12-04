@@ -214,7 +214,7 @@ Each job gets **its own directory**: `/srv/downloads/<jobid>-<slug>/`. When the 
 - **Cleanup/retention:** partial files of failed or cancelled jobs are removed after 3 days, and only inside job directories the DB knows about. Old job rows are pruned after 180 days.
 - **Duplicate detection:** an already queued or downloaded link prompts `[Download again] [Cancel]`.
 - **Notifications** on finish or fail, rendered from `[messages]` templates in `config.toml` (queued, finished, failed, quarantined, cancelled; bad placeholders fall back to defaults). Progress message edits are **throttled to ≥ 7 s**. The Telegram **command menu** is set from code at startup (`setMyCommands`).
-- **yt-dlp maintenance:** a weekly root timer runs a fixed updater; `/update` only drops a request file that a root `.path` unit consumes to run **that same fixed updater**. ffmpeg is installed.
+- **yt-dlp maintenance:** a weekly root timer runs a fixed updater; `/update` only drops a request file that a root `.path` unit consumes to run **that same fixed updater**. The venv installs `yt-dlp[default,curl-cffi,deno]` so impersonation and YouTube JS-challenge support are present; system tools include ffmpeg, AtomicParsley, and rtmpdump.
 - **Backups:** daily SQLite `.backup` plus the rules/profile **config** (never secrets or cookies) to `/var/backups/dlbot`, 14 copies. Whole-container `vzdump` is a separate layer.
 
 ---

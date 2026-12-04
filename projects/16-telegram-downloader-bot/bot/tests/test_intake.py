@@ -223,3 +223,10 @@ def test_help_covers_every_intake_feature():
     assert "all download options" in descriptions["help"]
     assert "<url>..." in descriptions["ytdlp"]
     assert "sub.py" in descriptions["script"]
+
+
+def test_command_menu_commands_are_dispatched():
+    bot = make_bot()
+    menu = {c["command"] for c in COMMAND_MENU}
+    assert menu <= set(bot.cmds)
+    assert bot.cmds["cookie"].__func__ is Bot.c_cookie
