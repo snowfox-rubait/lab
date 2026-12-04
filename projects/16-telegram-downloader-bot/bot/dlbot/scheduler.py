@@ -30,6 +30,7 @@ class Notifier(Protocol):
     async def finished(self, job: Job, text: str, ok: bool) -> None: ...
     async def ask_confirm(self, job: Job, nc: NeedsConfirm) -> None: ...
     async def event(self, text: str) -> None: ...
+    async def send_files(self, job: Job) -> None: ...
 
 
 def slug(text: str) -> str:
@@ -304,6 +305,9 @@ class Scheduler:
                 if res.notes:
                     text += "\nℹ️ " + "; ".join(res.notes[:3])
                 await self._safe(self.notify.finished(self.db.get(jid), text, True))  # type: ignore[arg-type]
+                send_files = getattr(self.notify, "send_files", None)
+                if send_files is not None:
+                    await self._safe(send_files(self.db.get(jid)))  # type: ignore[arg-type]
             else:
                 dst = await asyncio.to_thread(quarantine, jobdir, self.downloads())
                 self.db.set_state(jid, "quarantined", note="; ".join(res.findings[:3])[:300])

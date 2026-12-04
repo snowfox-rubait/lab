@@ -39,7 +39,7 @@ systemctl restart dlbot                      # safe: running jobs are re-attache
 
 From Telegram: `/queue`, `/status <id>`, `/health`, `/disk`, `/logs`, `/limit 2M`, `/limit off`, `/update`.
 Intake paths: several links per message or method command; photos, videos, GIFs, documents and audio up to 20 MB; `.txt`/`.urls`/`.list` bulk link files; Cookie Master Bot encrypted bundle `.json` documents (owner private chat only; bundle metadata supplies site/profile and is imported into `cookie-jar`; `/cookie list` shows entries; `cookie=site/profile` overrides one job); private-chat reply `@save <method>`; guest-mode reply `@downloader96bot <method>` in another non-secret chat. Inline mode is paused (code kept, queries not requested). The command menu and guest mode are set at startup, so they appear after a `dlbot` restart. Message wording is configurable under `[messages]` in `/etc/dlbot/config.toml` (new keys fall back to code defaults; `install.sh` never overwrites the live config).
-Finished files stay in `/srv/downloads/<job>/`; move them out yourself (SFTP as user `dl`, uid/gid 1000, same ownership inside and outside containers).
+Finished files stay in `/srv/downloads/<job>/`; move them out yourself (SFTP as user `dl`, uid/gid 1000, same ownership inside and outside containers). Exception: `/script sub.py <url>` saves its transcript under `/srv/downloads/<job>/transcripts/` and sends that `.txt` back to the chat. The script was adapted for the bot by removing browser-profile cookie reads and playlist mode; it uses `DLBOT_COOKIE_FILE` when a job profile/cookie selector supplies one and fails clearly when no English subtitles exist.
 
 ## 4. Deploying a Code Change
 

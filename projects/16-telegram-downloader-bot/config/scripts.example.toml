@@ -8,3 +8,10 @@ path = "/opt/dlbot/scripts/fetch_site.py"
 needs_url = true
 args = ["--quality", "high"]
 timeout_minutes = 60
+
+[script."sub.py"]
+path = "/opt/dlbot/scripts/sub.py"
+needs_url = true
+args = []
+timeout_minutes = 30
+send_files = ["transcripts/*.txt"]  # only these outputs are sent back to chat

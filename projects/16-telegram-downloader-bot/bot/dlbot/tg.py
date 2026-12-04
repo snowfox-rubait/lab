@@ -54,6 +54,22 @@ class Telegram:
         return await self.call("sendMessage", chat_id=chat_id, text=redact(text)[:4000],
                                reply_markup=markup, disable_web_page_preview=True)
 
+    async def send_document(self, chat_id: int, path: Path, caption: str = "") -> dict:
+        try:
+            with open(path, "rb") as f:
+                r = await self.c.post(
+                    self.base + "sendDocument",
+                    data={"chat_id": str(chat_id), "caption": redact(caption)[:1024]},
+                    files={"document": (path.name, f, "text/plain")},
+                )
+            data = r.json()
+        except (httpx.HTTPError, ValueError, OSError) as e:
+            raise TelegramError(f"sendDocument: {type(e).__name__}") from None
+        if not data.get("ok"):
+            raise TelegramError(f"sendDocument: {data.get('description', 'error')}", data.get("error_code"),
+                                (data.get("parameters") or {}).get("retry_after"))
+        return data["result"]
+
     async def edit(self, chat_id: int, msg_id: int, text: str, buttons: list[list[tuple[str, str]]] | None = None) -> None:
         markup = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]} if buttons else {"inline_keyboard": []}
         try:

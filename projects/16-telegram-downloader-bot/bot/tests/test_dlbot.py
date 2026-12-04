@@ -18,6 +18,7 @@ from dlbot.adapters.aria2 import ALLOWED_OPTS, Aria2Adapter
 from dlbot.adapters.base import AdapterError, clean_env
 from dlbot.adapters.subproc import GalleryDl, ScriptAdapter
 from dlbot.adapters.ytdlp import YtDlp
+from dlbot.bot import Bot
 from dlbot.config import Config, DEFAULTS, parse_rate
 from dlbot.db import DB, Crypto, IllegalTransition, normalize_url
 from dlbot.redact import redact, redact_url
@@ -226,6 +227,32 @@ def test_script_must_be_registered_root_owned(cfg, tmp_path):
     cfg.scripts["../x"] = {"path": "/etc/passwd"}
     with pytest.raises(AdapterError):
         s.resolve("../x")                                              # outside scripts dir
+
+
+def test_bot_send_files_only_sends_configured_transcripts(cfg, db, tmp_path):
+    cfg.scripts["sub.py"] = {"send_files": ["transcripts/*.txt"]}
+    jobdir = Path(cfg.path("downloads")) / "job1"
+    (jobdir / "transcripts").mkdir(parents=True)
+    (jobdir / "transcripts" / "talk.txt").write_text("hello")
+    (jobdir / "secret.txt").write_text("no")
+
+    class TG:
+        def __init__(self):
+            self.docs = []
+            self.msgs = []
+
+        async def send_document(self, cid, path, caption=""):
+            self.docs.append((cid, Path(path).name, caption))
+
+        async def send(self, cid, text):
+            self.msgs.append(text)
+
+    tg = TG()
+    bot = Bot(cfg, db, tg, sched=None, adapters={}, hub=None)  # type: ignore[arg-type]
+    j = SimpleNamespace(id=7, adapter="script", options={"script": "sub.py"}, dirname="job1", chat_id=123)
+    asyncio.run(bot.send_files(j))  # type: ignore[arg-type]
+    assert tg.docs == [(123, "talk.txt", "📄 #7 transcript")]
+    assert tg.msgs == []
 
 
 # ------------------------------------------------------------------ scanner
