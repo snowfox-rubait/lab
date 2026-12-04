@@ -78,7 +78,7 @@ Secrets are never in git (`.gitignore` covers `secrets.env`, `gluetun.env`), nev
 
 ## 6. Tool Updates
 
-`dlbot-update.timer` runs the pinned updater weekly (Sun ~04:30). `/update` only drops `/var/lib/dlbot/update.request`; the root `dlbot-update.path` unit then runs the same fixed `/usr/local/sbin/dlbot-update` (pip upgrade of `yt-dlp[default]` and `gallery-dl` inside the venv). Log: `/var/log/dlbot-update.log`.
+`dlbot-update.timer` runs the pinned updater weekly (Sun ~04:30). `/update` only drops `/var/lib/dlbot/update.request`; the root `dlbot-update.path` unit then runs the same fixed `/usr/local/sbin/dlbot-update` (pip upgrade of `yt-dlp[default,curl-cffi,deno]`, `gallery-dl`, and `requests[socks]` inside the venv). Log: `/var/log/dlbot-update.log`.
 
 ## 7. Enabling Torrents (needs a VPN account)
 

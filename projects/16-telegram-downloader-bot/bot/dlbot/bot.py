@@ -272,7 +272,7 @@ class Bot:
             "start": self.c_help, "help": self.c_help, "info": self.c_info, "queue": self.c_queue,
             "status": self.c_status, "cancel": self.c_cancel, "pause": self.c_pause, "resume": self.c_resume,
             "retry": self.c_retry, "logs": self.c_logs, "disk": self.c_disk, "health": self.c_health,
-            "limit": self.c_limit, "rules": self.c_rules, "update": self.c_update,
+            "limit": self.c_limit, "rules": self.c_rules, "cookie": self.c_cookie, "update": self.c_update,
             "ytdlp": self.c_ytdlp, "aria2c": self.c_aria2c, "gdl": self.c_gdl, "script": self.c_script,
         }
 

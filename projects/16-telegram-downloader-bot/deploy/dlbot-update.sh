@@ -8,6 +8,6 @@ REQ=/var/lib/dlbot/update.request
 trap 'rm -f "$REQ"' EXIT
 exec >>"$LOG" 2>&1
 echo "== $(date -Is) update start"
-/opt/dlbot/venv/bin/pip install --disable-pip-version-check -q -U "yt-dlp[default]" gallery-dl
+/opt/dlbot/venv/bin/pip install --disable-pip-version-check -q -U "yt-dlp[default,curl-cffi,deno]" gallery-dl "requests[socks]"
 echo "yt-dlp $(/opt/dlbot/venv/bin/yt-dlp --version) | gallery-dl $(/opt/dlbot/venv/bin/gallery-dl --version)"
 echo "== $(date -Is) update done"

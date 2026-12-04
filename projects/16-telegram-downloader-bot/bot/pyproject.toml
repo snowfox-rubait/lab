@@ -10,8 +10,9 @@ requires-python = ">=3.11"
 dependencies = [
   "httpx[socks]>=0.27",
   "cryptography>=42",
-  "yt-dlp[default]",
+  "yt-dlp[default,curl-cffi,deno]",
   "gallery-dl",
+  "requests[socks]>=2.32",
 ]
 
 [project.optional-dependencies]
