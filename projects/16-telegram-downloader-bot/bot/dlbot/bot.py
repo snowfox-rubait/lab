@@ -40,7 +40,7 @@ COMMAND_MENU = [
     {"command": "ytdlp", "description": "yt-dlp download: /ytdlp <url>... [preset]"},
     {"command": "aria2c", "description": "Direct download: /aria2c <url>..."},
     {"command": "gdl", "description": "gallery-dl download: /gdl <url>..."},
-    {"command": "script", "description": "Run a registered server-side script"},
+    {"command": "script", "description": "Scripts: /script sub.py <url> for transcript"},
     {"command": "queue", "description": "Queued and running jobs"},
     {"command": "status", "description": "Job detail: /status [id]"},
     {"command": "cancel", "description": "Cancel a job: /cancel <id|all>"},
@@ -56,21 +56,39 @@ COMMAND_MENU = [
     {"command": "cookie", "description": "Cookie jar: /cookie list"},
     {"command": "update", "description": "Run the pinned yt-dlp updater"},
 ]
-HELP = """Send links (or magnets) and the server downloads them. Files stay at home.
+HELP = """📥 Downloader bot
+Send links or media here; the home server downloads them. Files stay at home, except transcripts from sub.py.
 
-Ways to download:
-• Links: send one or several links in one message. Method commands also take several URLs.
+⬇️ Download
+• Links: paste one or several links. Duplicate links are skipped.
 • Media: send a photo, video, GIF, document or audio file up to 20 MB. Voice, video notes and stickers are refused.
 • Bulk: send a .txt, .urls or .list file with one link per line (up to 50 links).
-• Cookies: send a Cookie Master Bot encrypted bundle .json file to import cookies; /cookie list shows jar entries. Add cookie=site/profile to a download command to override cookie selection for that job.
-• Reply: in this chat, reply to a message with @save ytdlp, @save aria2c, @save gdl or @save auto.
-• Guest: in another chat, reply to a link with @downloader96bot ytdlp (or aria2c, gdl, auto).
+• Reply: in this chat, reply to a link or media with @save ytdlp, @save aria2c, @save gdl or @save auto.
+• Guest: in another chat, reply to a link or media with @downloader96bot ytdlp, aria2c, gdl or auto.
 
-Job messages have buttons: Pause, Resume, Cancel and Retry where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.
+🎛️ Methods
+/ytdlp <url>... [preset] [p=profile] [cookie=site/profile]
+/aria2c <url>... [p=profile] [cookie=site/profile]
+/gdl <url>... [p=profile] [cookie=site/profile]
+/script — list registered scripts
+/script sub.py <url> — save a transcript .txt and send it back
 
-/ytdlp <url>... [preset] [cookie=site/profile] · /aria2c <url>... · /gdl <url>... · /script <name.py> [url]
-/cookie list · /queue · /status [id] · /cancel <id|all> · /pause <id> · /resume <id> · /retry <id>
-/logs [id] · /disk · /health · /info · /limit [2M|off|jobs N] · /rules · /update"""
+🍪 Cookies
+Send a Cookie Master Bot encrypted .json bundle here to import it.
+/cookie list — show cookie-jar entries
+cookie=site/profile overrides cookies for one job.
+
+🧲 Torrents
+Magnets and .torrent links are accepted, but torrent jobs stay held until the VPN torrent stack is enabled.
+
+📋 Jobs
+/queue · /status [id] · /cancel <id|all>
+/pause <id> · /resume <id> · /retry <id>
+Job messages include Pause, Resume, Cancel and Retry buttons where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.
+
+🛠️ Server
+/logs [id] · /disk · /health · /info
+/limit [2M|off|jobs N] · /rules · /update"""
 
 
 def bar(done: int | None, total: int | None, width: int = 12) -> str:
