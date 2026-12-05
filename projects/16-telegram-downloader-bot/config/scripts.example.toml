@@ -15,3 +15,15 @@ needs_url = true
 args = []
 timeout_minutes = 30
 send_files = ["transcripts/*.txt"]  # only these outputs are sent back to chat
+
+[script."drive.py"]
+path = "/opt/dlbot/scripts/drive.py"
+needs_url = true
+args = []
+timeout_minutes = 180
+
+[script."mega.py"]
+path = "/opt/dlbot/scripts/mega.py"
+needs_url = true
+args = []
+timeout_minutes = 180

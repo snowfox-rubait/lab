@@ -44,6 +44,19 @@ send_files = ["transcripts/*.txt"]
 EOF
   chown root:dl "$ETC/scripts.toml"; chmod 640 "$ETC/scripts.toml"
 fi
+for s in drive.py mega.py; do
+  if ! grep -q "^\[script\.\"$s\"\]" "$ETC/scripts.toml"; then
+    cat >> "$ETC/scripts.toml" <<EOF
+
+[script."$s"]
+path = "/opt/dlbot/scripts/$s"
+needs_url = true
+args = []
+timeout_minutes = 180
+EOF
+    chown root:dl "$ETC/scripts.toml"; chmod 640 "$ETC/scripts.toml"
+  fi
+done
 
 echo "[3/7] secrets (generated here, never leave this machine)"
 rand() { "$VPY" -c "import secrets; print(secrets.token_hex($1))"; }

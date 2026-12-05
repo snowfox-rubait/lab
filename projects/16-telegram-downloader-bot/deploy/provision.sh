@@ -16,7 +16,7 @@ echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
 echo "[2/6] packages"
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
-  ca-certificates curl rsync sqlite3 aria2 ffmpeg atomicparsley rtmpdump util-linux procps file \
+  ca-certificates curl rsync sqlite3 aria2 ffmpeg atomicparsley rtmpdump megatools util-linux procps file \
   python3 python3-venv python3-pip git \
   docker.io docker-cli docker-compose
 
