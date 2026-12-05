@@ -6,6 +6,7 @@ code path can echo a token, signed URL or secret back into chat.
 from __future__ import annotations
 
 import logging
+import mimetypes
 from pathlib import Path
 from typing import Any, Callable
 
@@ -54,13 +55,16 @@ class Telegram:
         return await self.call("sendMessage", chat_id=chat_id, text=redact(text)[:4000],
                                reply_markup=markup, disable_web_page_preview=True)
 
-    async def send_document(self, chat_id: int, path: Path, caption: str = "") -> dict:
+    async def send_document(self, chat_id: int, path: Path, caption: str = "",
+                            timeout: float | None = None) -> dict:
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         try:
             with open(path, "rb") as f:
                 r = await self.c.post(
                     self.base + "sendDocument",
                     data={"chat_id": str(chat_id), "caption": redact(caption)[:1024]},
-                    files={"document": (path.name, f, "text/plain")},
+                    files={"document": (path.name, f, mime)},
+                    timeout=httpx.Timeout(timeout, connect=20) if timeout else None,
                 )
             data = r.json()
         except (httpx.HTTPError, ValueError, OSError) as e:

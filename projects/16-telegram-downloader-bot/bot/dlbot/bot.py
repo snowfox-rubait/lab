@@ -24,6 +24,8 @@ from .classify import Decision, classify, is_magnet, match_rule
 from .config import human_bytes, parse_rate, render_template
 from .cookiejar import CookieJar, CookieJarError, is_bundle_document
 from .db import DB, TERMINAL, Job, normalize_url
+from .files import (Entry, FileBrowserError, TooBig, breadcrumb, check_sendable, fmt_mtime,
+                    list_entries, paginate, resolve_inside, truncate_label)
 from .redact import redact, redact_url
 from .scheduler import Scheduler
 from .tg import Telegram, TelegramError
@@ -51,6 +53,7 @@ COMMAND_MENU = [
     {"command": "retry", "description": "Retry a failed job: /retry <id>"},
     {"command": "logs", "description": "Recent log lines: /logs [id]"},
     {"command": "disk", "description": "Free space and largest job directories"},
+    {"command": "files", "description": "Browse downloads: /files [job-id]"},
     {"command": "health", "description": "Backend health checks"},
     {"command": "info", "description": "Versions and limits"},
     {"command": "limit", "description": "Speed cap / concurrency: /limit [2M|off|jobs N]"},
@@ -59,7 +62,7 @@ COMMAND_MENU = [
     {"command": "update", "description": "Run the pinned yt-dlp updater"},
 ]
 HELP = """📥 Downloader bot
-Send links or media here; the home server downloads them. Files stay at home, except transcripts from sub.py.
+Send links or media here; the home server downloads them. Files stay at home, except transcripts from sub.py and files you pick with /files.
 
 ⬇️ Download
 • Links: paste one or several links. Duplicate links are skipped.
@@ -91,6 +94,9 @@ Magnets and .torrent links are accepted, but torrent jobs stay held until the VP
 /queue · /status [id] · /cancel <id|all>
 /pause <id> · /resume <id> · /retry <id>
 Job messages include Pause, Resume, Cancel and Retry buttons where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.
+
+📂 Files
+/files [job-id] — browse the downloads folder and send a file back here (up to 49 MB). Tap a file to see its details, then Download to confirm.
 
 🛠️ Server
 /logs [id] · /disk · /health · /info
@@ -301,10 +307,13 @@ class Bot:
         self._claim_fail: list[float] = []
         self._edit_ts: dict[int, float] = {}
         self._edit_txt: dict[int, str] = {}
+        self._upload_task: asyncio.Task | None = None
+        self._upload_tok: str | None = None
         self.cmds = {
             "start": self.c_help, "help": self.c_help, "info": self.c_info, "queue": self.c_queue,
             "status": self.c_status, "cancel": self.c_cancel, "pause": self.c_pause, "resume": self.c_resume,
-            "retry": self.c_retry, "logs": self.c_logs, "disk": self.c_disk, "health": self.c_health,
+            "retry": self.c_retry, "logs": self.c_logs, "disk": self.c_disk, "files": self.c_files,
+            "health": self.c_health,
             "limit": self.c_limit, "rules": self.c_rules, "cookie": self.c_cookie, "update": self.c_update,
             "ytdlp": self.c_ytdlp, "aria2c": self.c_aria2c, "gdl": self.c_gdl, "script": self.c_script,
         }
@@ -732,6 +741,9 @@ class Bot:
                 except TelegramError:
                     pass
             return
+        if data.startswith("f:"):  # /files browser buttons
+            await self.on_files_callback(cq, data)
+            return
         try:
             _p, tok, choice = data.split(":", 2)
         except ValueError:
@@ -1060,6 +1072,253 @@ class Bot:
         lines = [f"💾 {human_bytes(du.free)} free of {human_bytes(du.total)}  (floor {self.cfg.g('downloads.min_free_gb')} GB)"]
         lines += [f"{human_bytes(s):>9}  {n}" for s, n in sizes[:6]]
         await self.tg.send(cid, "\n".join(lines))
+
+    # ================================================================ /files browser
+    def _files_cfg(self) -> tuple[int, int, int]:
+        return (int(self.cfg.g("files.page_size", 10)),
+                int(self.cfg.g("files.max_send_bytes", 49_000_000)),
+                int(self.cfg.g("files.session_ttl_seconds", 3600)))
+
+    def _files_session(self, tok: str) -> dict | None:
+        got = self.db.pending_get(tok, max_age=self._files_cfg()[2])
+        if not got or got[0] != "files":
+            return None
+        return got[1]
+
+    def _files_render(self, sess: dict, tok: str) -> tuple[str, list, list[Entry]]:
+        page_size, max_bytes, _ttl = self._files_cfg()
+        root = self.cfg.path("downloads")
+        try:
+            entries = list_entries(root, sess["dir"])
+        except FileBrowserError:
+            sess["dir"], sess["page"] = "", 0  # directory vanished: fall back to root
+            entries = list_entries(root, "")
+        page_entries, page, pages = paginate(entries, int(sess.get("page", 0)), page_size)
+        sess["page"] = page
+        text = f"📂 {breadcrumb(sess['dir'])}\n{len(entries)} item(s)"
+        if pages > 1:
+            text += f" · page {page + 1}/{pages}"
+        if not entries:
+            text += "\n(empty)"
+        buttons: list = []
+        for i, e in enumerate(page_entries):
+            if e.is_dir:
+                label = f"📁 {truncate_label(e.name)}"
+            elif e.partial:
+                label = f"⏳ {truncate_label(e.name)} · {human_bytes(e.size)}"
+            elif (e.size or 0) > max_bytes:
+                label = f"🚫 {truncate_label(e.name)} · {human_bytes(e.size)}"
+            else:
+                label = f"📄 {truncate_label(e.name)} · {human_bytes(e.size)}"
+            buttons.append([(label, f"f:{tok}:o:{i}")])
+        nav: list = []
+        if page > 0:
+            nav.append(("⬅️", f"f:{tok}:p:{page - 1}"))
+        if pages > 1:
+            nav.append((f"{page + 1}/{pages}", f"f:{tok}:n"))
+        if page < pages - 1:
+            nav.append(("➡️", f"f:{tok}:p:{page + 1}"))
+        if nav:
+            buttons.append(nav)
+        nav2: list = []
+        if sess["dir"]:
+            nav2 += [("⬆️ Up", f"f:{tok}:u"), ("🏠 Root", f"f:{tok}:r")]
+        nav2.append(("✖️ Close", f"f:{tok}:q"))
+        buttons.append(nav2)
+        return text, buttons, page_entries
+
+    def _files_detail(self, sess: dict, tok: str, rel: str) -> tuple[str, list]:
+        _page_size, max_bytes, _ttl = self._files_cfg()
+        root = self.cfg.path("downloads")
+        p = resolve_inside(root, rel)
+        if p is None or not p.is_file():
+            raise FileBrowserError("file not found")
+        st = p.stat()
+        sess["file"] = rel
+        lines = [f"📄 {p.name}", f"size: {human_bytes(st.st_size)}",
+                 f"modified: {fmt_mtime(st.st_mtime)}", f"path: {breadcrumb(rel)}"]
+        buttons: list = []
+        try:
+            check_sendable(root, rel, max_bytes)
+            buttons.append([("⬇️ Download", f"f:{tok}:s")])
+        except TooBig as e:
+            limit_mb = f"{max_bytes / 1_000_000:g}"
+            lines.append(f"🚫 Can't send: {human_bytes(e.size)} — file size must be less than {limit_mb} MB")
+        except FileBrowserError as e:
+            lines.append(f"🚫 {e}")
+        buttons.append([("⬅️ Back", f"f:{tok}:b")])
+        return "\n".join(lines), buttons
+
+    async def _files_show(self, cid: int, mid: int | None, sess: dict, tok: str,
+                          detail_rel: str | None = None) -> None:
+        if detail_rel is not None:
+            text, buttons = self._files_detail(sess, tok, detail_rel)
+        else:
+            text, buttons, page_entries = self._files_render(sess, tok)
+            sess["entries"] = [e.rel for e in page_entries]
+        self.db.pending_put(tok, "files", sess)
+        if mid is None:
+            await self.tg.send(cid, text, buttons)
+        else:
+            try:
+                await self.tg.edit(cid, mid, text, buttons)
+            except TelegramError:
+                pass
+
+    async def c_files(self, cid: int, arg: str) -> None:
+        root = self.cfg.path("downloads")
+        rel = ""
+        arg = arg.strip()
+        if arg:
+            if not arg.isdigit():
+                await self.tg.send(cid, "Usage: /files [job-id]")
+                return
+            try:
+                match = next((e for e in list_entries(root, "")
+                              if e.is_dir and e.name.startswith(arg + "-")), None)
+            except FileBrowserError as e:
+                await self.tg.send(cid, f"🚫 {e}")
+                return
+            if match is None:
+                await self.tg.send(cid, f"No job folder for #{arg}.")
+                return
+            rel = match.rel
+        tok = secrets.token_urlsafe(9)
+        sess = {"dir": rel, "page": 0, "entries": [], "chat": cid, "file": None}
+        await self._files_show(cid, None, sess, tok)
+
+    async def on_files_callback(self, cq: dict, data: str) -> None:
+        msg = cq.get("message") or {}
+        cid, mid = msg.get("chat", {}).get("id"), msg.get("message_id")
+        parts = data.split(":")
+        if len(parts) < 3 or not cid or not mid:
+            await self.tg.answer(cq["id"])
+            return
+        tok, action = parts[1], parts[2]
+        arg = parts[3] if len(parts) > 3 else ""
+        sess = self._files_session(tok)
+        if sess is None or sess.get("chat") != cid:
+            await self.tg.answer(cq["id"], "Menu expired — run /files again")
+            return
+        root = self.cfg.path("downloads")
+        if action == "n":
+            await self.tg.answer(cq["id"])
+            return
+        if action == "q":
+            self.db.pending_delete(tok)
+            await self.tg.answer(cq["id"])
+            await self.tg.delete(cid, mid)
+            return
+        if action == "x":
+            if self._upload_task and not self._upload_task.done() and self._upload_tok == tok:
+                self._upload_task.cancel()
+                await self.tg.answer(cq["id"], "Cancelling…")
+            else:
+                await self.tg.answer(cq["id"])
+            return
+        if action == "p":
+            try:
+                sess["page"] = int(arg)
+            except ValueError:
+                await self.tg.answer(cq["id"])
+                return
+            await self.tg.answer(cq["id"])
+            await self._files_show(cid, mid, sess, tok)
+            return
+        if action == "r":
+            sess["dir"], sess["page"] = "", 0
+            await self.tg.answer(cq["id"])
+            await self._files_show(cid, mid, sess, tok)
+            return
+        if action == "u":
+            sess["dir"] = sess["dir"].rsplit("/", 1)[0] if "/" in sess["dir"] else ""
+            sess["page"] = 0
+            await self.tg.answer(cq["id"])
+            await self._files_show(cid, mid, sess, tok)
+            return
+        if action == "b":
+            await self.tg.answer(cq["id"])
+            await self._files_show(cid, mid, sess, tok)
+            return
+        if action == "o":
+            try:
+                rel = sess["entries"][int(arg)]
+            except (ValueError, IndexError, KeyError):
+                await self.tg.answer(cq["id"], "List changed")
+                await self._files_show(cid, mid, sess, tok)
+                return
+            p = resolve_inside(root, rel)
+            if p is None or not p.exists():
+                await self.tg.answer(cq["id"], "Gone — list refreshed")
+                await self._files_show(cid, mid, sess, tok)
+                return
+            await self.tg.answer(cq["id"])
+            if p.is_dir():
+                sess["dir"], sess["page"] = rel, 0
+                await self._files_show(cid, mid, sess, tok)
+            else:
+                try:
+                    await self._files_show(cid, mid, sess, tok, detail_rel=rel)
+                except FileBrowserError:
+                    await self._files_show(cid, mid, sess, tok)
+            return
+        if action == "s":
+            rel = sess.get("file")
+            if not rel:
+                await self.tg.answer(cq["id"], "Menu expired — run /files again")
+                return
+            if self._upload_task and not self._upload_task.done():
+                await self.tg.answer(cq["id"], "An upload is already running")
+                return
+            _page_size, max_bytes, _ttl = self._files_cfg()
+            try:
+                path, size = check_sendable(root, rel, max_bytes)
+            except TooBig as e:
+                await self.tg.answer(cq["id"], f"Too big: {human_bytes(e.size)}")
+                await self._files_show(cid, mid, sess, tok, detail_rel=rel)
+                return
+            except FileBrowserError as e:
+                await self.tg.answer(cq["id"], str(e))
+                await self._files_show(cid, mid, sess, tok)
+                return
+            await self.tg.answer(cq["id"], "Uploading…")
+            self._upload_tok = tok
+            self._upload_task = asyncio.create_task(self._files_upload(cid, mid, tok, path, size, rel))
+            return
+        await self.tg.answer(cq["id"])
+
+    async def _files_upload(self, cid: int, mid: int, tok: str, path: Path, size: int, rel: str) -> None:
+        name = path.name
+        back = [[("📂 Back to files", f"f:{tok}:b")]]
+        try:
+            await self.tg.edit(cid, mid, f"⬆️ Uploading {name} ({human_bytes(size)})…",
+                               [[("✖️ Cancel", f"f:{tok}:x")]])
+            timeout = min(1800.0, 60 + size / 32768)
+            try:
+                await self.tg.send_document(cid, path, caption=f"📄 {name}", timeout=timeout)
+            except TelegramError as e:
+                if e.retry_after and e.retry_after <= 180:
+                    await asyncio.sleep(e.retry_after)
+                    await self.tg.send_document(cid, path, caption=f"📄 {name}", timeout=timeout)
+                else:
+                    raise
+            log.info("file sent: %s (%d bytes)", rel, size)
+            await self.tg.edit(cid, mid, f"✅ Sent {name} ({human_bytes(size)})", back)
+        except asyncio.CancelledError:
+            log.info("file upload cancelled: %s", rel)
+            try:
+                await self.tg.edit(cid, mid, "🛑 Upload cancelled", back)
+            except TelegramError:
+                pass
+        except TelegramError as e:
+            log.warning("file upload failed: %s: %s", rel, e)
+            try:
+                await self.tg.edit(cid, mid, f"❌ Upload failed: {e}", back)
+            except TelegramError:
+                pass
+        finally:
+            if self._upload_tok == tok:
+                self._upload_task, self._upload_tok = None, None
 
     async def c_health(self, cid: int, _a: str) -> None:
         rows: list[str] = []

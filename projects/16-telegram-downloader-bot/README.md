@@ -13,7 +13,7 @@
 
 ## 🎯 1. What It Is
 
-A **single-user Telegram bot that acts as a remote control for the home server.** You send a link from your phone and the server downloads it while you are away. **Files stay at home; the bot never sends them back by default.** The one configured exception is `/script sub.py <url>`: its cleaned transcript is saved under the job's `transcripts/` directory and sent back as a `.txt` document.
+A **single-user Telegram bot that acts as a remote control for the home server.** You send a link from your phone and the server downloads it while you are away. **Files stay at home; the bot never sends them back by default.** Two owner-initiated exceptions exist: `/script sub.py <url>` sends its cleaned transcript back as a `.txt` document, and `/files` lets the owner browse the downloads folder and explicitly confirm sending one file (up to 49 MB) back to the private chat.
 
 The design is split in two on purpose:
 
@@ -106,6 +106,7 @@ Following [ADR-001](../../knowledge/architecture-decisions.md#adr-001-master-top
 | `/cancel <id\|all>` · `/pause <id>` · `/resume <id>` · `/retry <id>` | Job control |
 | `/logs [id]` | Last redacted log lines for a job (or for the bot) |
 | `/disk` | Free space and largest job directories |
+| `/files [job-id]` | Browse downloads (10 per page) and send one file back after a confirm card |
 | `/health` | aria2 RPC, torrent RPC + VPN, disk, DB, ffmpeg, yt-dlp version, last backup age |
 | `/limit [speed\|jobs]` | Show or set the global speed cap / concurrency (`/limit 2M`, `/limit off`) |
 | `/rules` | Read-only view of the domain rules |
@@ -113,6 +114,8 @@ Following [ADR-001](../../knowledge/architecture-decisions.md#adr-001-master-top
 | `/claim <code>` | One-time ownership claim (§6) |
 
 Method commands accept several URLs; links are deduplicated by canonical URL key (host variants such as `www`/bare and YouTube `watch`/`shorts`/`youtu.be` forms of the same video count as one) and capped by `limits.max_urls_per_message` (default 10). The in-bot `/help` text lists every active intake path (links, media, bulk files, replies, guest mode) with usage examples, and the command-menu descriptions note the multi-URL form.
+
+**File browser.** `/files` opens an inline-keyboard browser over `/srv/downloads` in the owner private chat only: directories and files are buttons (10 per page, ⬅️/➡️ paging, ⬆️ Up, 🏠 Root), newest job folders first. Tapping a file shows a confirm card (name, size, modified time); **Download** uploads it as a document with a cancel button. The browser is jailed to the downloads root — paths are resolved and symlink escapes, non-regular files, still-downloading partials (`.aria2`/`.part` siblings), and files over `files.max_send_bytes` (default 49,000,000, under the Bot API 50 MB ceiling) are refused. Menu sessions are server-side tokens with a sliding TTL (`files.session_ttl_seconds`); sendability is re-checked at upload time.
 
 **Inline buttons** are used when detection is ambiguous, when a link is a **duplicate**, or when a job is **large** (playlists, big torrents). Job messages also carry action buttons (pause, resume, cancel, retry). **Inline mode** is paused: the code is kept for re-enable, but inline queries are not requested and `supports_inline_queries` is set false at startup because the inline picker interferes with guest replies. **Replies** in the private chat use `@save <method>` (`ytdlp`, `aria2c`, `gdl`, `auto`) and download the links or media in the replied message, including links hidden behind Telegram text-link entities. **Guest mode** is owner-only: in another non-secret chat, reply to a link with `@downloader96bot <method>`; the bot queues it and sends job details to the private bot chat. Guest mode is invoked by the bot username, so `@save` alone cannot summon it outside chats the bot can already see.  
 **Connectivity:** long polling through a **configurable proxy** (`[telegram] proxy`), so it works behind NAT and in restricted networks. The proxy applies to the Telegram connection **only**.
