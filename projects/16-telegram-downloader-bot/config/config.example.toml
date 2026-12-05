@@ -40,6 +40,12 @@ playlist_confirm_items = 2
 # quarantined = "⚠️ #{id} QUARANTINED → {dir}"
 # cancelled = "🛑 #{id} cancelled"
 
+[files]
+# /files browser: owner private chat only, jailed to the downloads root.
+page_size = 10             # entries per page
+max_send_bytes = 49000000  # refuse to send bigger files (Bot API ceiling is 50 MB)
+session_ttl_seconds = 3600 # idle file-menu lifetime
+
 [cookie_jar]
 # Cookie Master Bot jar used for encrypted bundle import and per-job cookie materialization.
 binary = "/usr/local/bin/cookie-jar"

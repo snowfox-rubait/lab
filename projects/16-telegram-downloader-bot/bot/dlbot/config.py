@@ -66,6 +66,9 @@ DEFAULTS: dict[str, Any] = {
         "seed_time_minutes": 30,
         "upload_limit": "1M",
     },
+    # /files browser: read-only listing of the downloads root, owner private chat only.
+    # max_send_bytes stays under the Bot API 50 MB sendDocument ceiling.
+    "files": {"page_size": 10, "max_send_bytes": 49_000_000, "session_ttl_seconds": 3600},
     "torrent": {"enabled": False},
     "retention": {"failed_partial_days": 3, "job_rows_days": 180, "backups_keep": 14},
     "scan": {"clamav": False, "max_archive_ratio": 200},

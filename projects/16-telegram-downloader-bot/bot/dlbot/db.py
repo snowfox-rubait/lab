@@ -300,12 +300,23 @@ class DB:
         self.c.execute("INSERT OR REPLACE INTO pending(token,kind,payload,ts) VALUES(?,?,?,?)",
                        (token, kind, self.crypto.enc(json.dumps(payload)), time.time()))
 
-    def pending_pop(self, token: str) -> tuple[str, dict] | None:
-        r = self.c.execute("SELECT kind,payload FROM pending WHERE token=?", (token,)).fetchone()
+    def pending_get(self, token: str, max_age: float | None = None) -> tuple[str, dict] | None:
+        r = self.c.execute("SELECT kind,payload,ts FROM pending WHERE token=?", (token,)).fetchone()
         if not r:
             return None
-        self.c.execute("DELETE FROM pending WHERE token=?", (token,))
+        if max_age is not None and time.time() - float(r["ts"]) > max_age:
+            self.pending_delete(token)
+            return None
         return r["kind"], json.loads(self.crypto.dec(r["payload"]))
+
+    def pending_delete(self, token: str) -> None:
+        self.c.execute("DELETE FROM pending WHERE token=?", (token,))
+
+    def pending_pop(self, token: str) -> tuple[str, dict] | None:
+        got = self.pending_get(token)
+        if got is not None:
+            self.pending_delete(token)
+        return got
 
     def pending_gc(self, max_age: float = 86400) -> None:
         self.c.execute("DELETE FROM pending WHERE ts<?", (time.time() - max_age,))
