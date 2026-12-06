@@ -9,7 +9,7 @@
   - Candidates: **File Browser** (lightweight web file manager), **OpenMediaVault (OMV)**, **TrueNAS SCALE**, **CasaOS / ZimaOS**.
   - Traditional Samba / NFS shares for local LAN media access.
 - **Photo & Memory Vault:**
-  - **Immich:** Self-hosted Google Photos alternative with face recognition, mobile auto-backup, and geocoding.
+  - **Immich:** Self-hosted Google Photos alternative with face recognition, mobile auto-backup, and geocoding. *(⏸️ Held on 2026-12-06: Snowfox's 8 GB RAM / i5-3210M budget cannot give Immich its full benefit because machine learning is resource-heavy; revisit only after a hardware/storage upgrade or an explicit ML-off design with measured headroom.)*
 - **Media Automation (*Arr Stack*):**
   - **qBittorrent** (isolated in Unsafe/P2P network with VPN binding).
   - Media management automation: **Sonarr**, **Radarr**, **Prowlarr**, **Jellyfin / Plex**.
@@ -38,7 +38,7 @@
 - **Visual Diagramming:**
   - **Mermaid Live Editor / Server:** Self-hosted architecture flowchart and diagram renderer. *(🟢 Graduated to live in production under [Project 14](../projects/14-mermaid-diagram-server/README.md) as LXC 245).*
 - **Offline Knowledge Archive:**
-  - **Kiwix:** Self-hosted offline Wikipedia, StackOverflow, and medical wikis stored in compressed `.zim` format.
+  - **Kiwix:** Self-hosted offline Wikipedia, StackOverflow, and medical wikis stored in compressed `.zim` format. *(🟢 Graduated to [Project 17](../projects/17-kiwix-offline-archive/README.md) as LXC 270; server first, ZIM intake pending.)*
 - **Documentation & Notes:**
   - **BookStack:** Structured hierarchical documentation system (Books > Chapters > Pages).
   - **AtelierDocs:** Self-hosted documentation and document template management system.
@@ -104,9 +104,9 @@ The baseline infrastructure is live under [07-pihole-dns-sinkhole](../projects/0
 | **Workstation AV / EDR Stack**                    | Native Linux (EliteDesk PC)       | Workstation Host (`rubait`)           | Medium (`10-workstation-av`)                |
 | **Mermaid Diagram Server**                        | Debian 13 LXC (LXC 245)           | Safe Internal (`vmbr1`)               | 🟢 **Live (`14-mermaid`)**                  |
 | **DB Backup Sync (Neon/Supa)**                    | Debian 13 LXC                     | Dedicated Database (`vmbr7`)          | Low                                         |
-| **Immich Photo Vault**                            | Docker in Debian 13 LXC           | Safe Internal (`vmbr1`)               | Medium                                      |
+| **Immich Photo Vault**                            | Held (VM + Docker Compose later)  | Safe Internal (`vmbr1`)               | ⏸️ **Held (hardware/ML budget)**            |
 | **File Browser / NAS**                            | Debian 13 LXC + Disk Passthrough  | Safe Internal (`vmbr1`)               | Low                                         |
-| **Kiwix (Offline ZIM)**                           | Debian 13 LXC                     | Safe Internal (`vmbr1`)               | Low                                         |
+| **Kiwix (Offline ZIM)**                           | Debian 13 LXC (LXC 270)           | Safe Internal (`vmbr1`)               | 🟢 **Live (`17-kiwix`)**                    |
 | **BookStack**                                     | Debian 13 LXC                     | Safe Internal (`vmbr1`)               | Low                                         |
 | **AtelierDocs**                                   | Docker / Node LXC                 | Safe Internal (`vmbr1`)               | Low                                         |
 | **Stirling-PDF**                                  | Docker in Debian 13 LXC           | Safe Internal (`vmbr1`)               | Low                                         |

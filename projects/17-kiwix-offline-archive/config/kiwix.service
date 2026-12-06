@@ -1,0 +1,32 @@
+[Unit]
+Description=Kiwix offline knowledge archive (kiwix-serve)
+Documentation=https://github.com/kiwix/kiwix-tools
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kiwix
+Group=kiwix
+ExecStart=/usr/local/bin/kiwix-serve --port=8080 --library /srv/kiwix/library.xml --threads=2 --ipConnectionLimit=20
+Restart=on-failure
+RestartSec=5s
+
+StateDirectory=kiwix
+CacheDirectory=kiwix
+WorkingDirectory=/var/lib/kiwix
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadOnlyPaths=/srv/kiwix
+ReadWritePaths=/var/lib/kiwix /var/cache/kiwix
+
+[Install]
+WantedBy=multi-user.target

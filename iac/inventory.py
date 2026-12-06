@@ -188,3 +188,17 @@ mermaid = [
     )
 ]
 
+# Kiwix Offline Knowledge Archive (LXC 270 on vmbr1)
+kiwix = [
+    (
+        "10.10.10.27",
+        {
+            "ssh_user": "root",
+            "ssh_key": "~/.ssh/id_rsa_gemini_codeberg",
+            "hostname": "kiwix.lab",
+            "role": "kiwix_server",
+            "os_family": "debian",
+        },
+    )
+]
+

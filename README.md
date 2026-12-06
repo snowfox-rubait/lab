@@ -122,16 +122,17 @@ flowchart TD
                 Mermaid["🟢 LXC 245: Mermaid Diagram Server<br/>10.10.10.26:80 (Native Nginx SPA)<br/>https://mermaid.snowfox.live<br/>(Terraform Managed)"]
                 ShortManager["🟢 LXC 225: short-manager<br/>10.10.10.35:8080 (Python 3 Native HTTP Server)<br/>https://short-admin.snowfox.live<br/>(Terraform Managed)"]
                 Gitea["⚪ LXC 260: Gitea Git Server<br/>10.10.10.15:3000 (Planned)"]
-                Immich["⚪ Immich (Planned)"]
+                Kiwix["🟢 LXC 270: Kiwix Offline Archive<br/>10.10.10.27:8080 (Native kiwix-serve)<br/>https://kiwix.snowfox.live<br/>(Terraform Managed)"]
+                Immich["⏸️ Immich (Held: hardware/ML budget)"]
                 NAS["⚪ HDD NAS / FileBrowser (Planned)"]
-                Bookstack["⚪ BookStack & Kiwix (Planned)"]
+                Bookstack["⚪ BookStack (Planned)"]
                 Jellyfin["⚪ Jellyfin / Plex (Planned)"]
 
                 NginxSafe --> N8N
                 NginxSafe --> Mermaid
                 NginxSafe --> ShortManager
                 NginxSafe --> Gitea
-                NginxSafe --> Immich
+                NginxSafe --> Kiwix
                 NginxSafe --> NAS
                 NginxSafe --> Bookstack
                 NginxSafe --> Jellyfin
@@ -329,4 +330,12 @@ flowchart TD
 - **Decision Record:** [ADR-010: Bots Zone Activation & Unprivileged LXC with Nested Docker](knowledge/architecture-decisions.md#adr-010-activating-the-management-bots-zone-vmbr6-and-hosting-the-downloader-bot-in-an-unprivileged-lxc-with-nested-docker)
 - **Status:** 🟢 Deployed (Proxmox LXC 255 `downloader-bot`, `10.60.60.10` on `vmbr6`, unprivileged); intake features deployed 2026-12-03. Torrent adapter stays disabled until VPN credentials are supplied; one natural hub alert is still unobserved.
 - **Covers:** Remote media and content download job dispatcher via outbound Telegram long-polling (`getUpdates`); intake accepts multi-URL messages, Telegram media (≤ 20 MB), bulk link files, replies and owner-only guest-mode mentions (inline mode paused); storage tier isolation (`/mnt/storage/downloads`), strict numeric ID allowlisting, and zero-inbound-port quarantine architecture.
+
+### 17. Kiwix Offline Knowledge Archive (`kiwix`)
+- **Directory:** `projects/17-kiwix-offline-archive/`
+- **Documentation:** [Kiwix Offline Knowledge Archive Architecture](projects/17-kiwix-offline-archive/README.md)
+- **Runbook:** [Kiwix Operations Runbook](projects/17-kiwix-offline-archive/runbook.md)
+- **Experiments:** [EXP-001: Kiwix LXC 270 Deployment](projects/17-kiwix-offline-archive/experiments/001-kiwix-lxc-deployment.md)
+- **Current Live Status:** 🟢 Live & Production Verified (Proxmox LXC 270 at `10.10.10.27` on `vmbr1`; ZIM intake pending)
+- **Covers:** Native `kiwix-serve` under systemd (no Docker-in-LXC), read-only ZIM content under `/srv/kiwix`, Split-Horizon Wildcard TLS via `nginx-safe` (`https://kiwix.snowfox.live`), and declarative Terraform lifecycle (`lxc-kiwix.tf`).
 

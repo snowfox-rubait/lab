@@ -22,3 +22,8 @@ output "downloader_bot_ip" {
   value       = "10.60.60.10"
   description = "Telegram Downloader Bot (LXC 255, vmbr6 bots zone)"
 }
+
+output "kiwix_ip" {
+  value       = "10.10.10.27"
+  description = "Kiwix Offline Knowledge Archive Server IP"
+}

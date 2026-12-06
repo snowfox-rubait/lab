@@ -25,6 +25,7 @@
 | **Telegram Bot Hub**        | Central Alerting & Dispatcher       | Node/Python daemon (Planned)        | Bot API (`projects/09-telegram-bot-hub`)                                      |
 | **MIU Routine Assistant**   | Class Routine Edge Assistant        | Cloudflare Worker + GitHub Actions  | `https://routine.snowfox.live` (`projects/15-miuroutine-automation`)          |
 | **Telegram Downloader Bot** | Remote Media & File Downloader      | Debian 13 LXC (Proxmox LXC 255, unprivileged) | `ssh root@10.60.60.10` (`projects/16-telegram-downloader-bot`)         |
+| **Kiwix Offline Archive**   | Offline ZIM Knowledge Server        | Debian 13 LXC (Proxmox LXC 270)     | Web UI: `https://kiwix.snowfox.live` (`projects/17-kiwix-offline-archive`) |
 
 ---
 
@@ -117,6 +118,7 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Home Assistant** | `10.30.30.5` | `ha.lab` | `vmbr3` (IoT Zone) | Central Home Automation Hub |
 | **Short Link Manager** | `10.10.10.35` | `short.internal.lab` | `vmbr1` (Safe Internal) | Private 2-Page Shortener Web UI (:8080) |
 | **Mermaid Diagram Server** | `10.10.10.26` | `mermaid.lab` | `vmbr1` (Safe Internal) | Live Editor & Diagram Renderer (:80) |
+| **Kiwix Offline Archive** | `10.10.10.27` | `kiwix.lab` | `vmbr1` (Safe Internal) | Offline ZIM Knowledge Server (:8080) |
 
 ---
 
@@ -167,6 +169,8 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Mosquitto MQTT Broker** | Proxmox LXC | `10.30.30.2` (`vmbr3`) | ⚪ **Planned** | Planned broker for ESP32/ESP8266 telemetry (`EXP-003`) |
 | **Suricata / Snort L7 DPI** | Proxmox LXC / VM | `10.50.50.10` (`vmbr5`) | ⚪ **Planned** | L7 deep packet inspection, TLS SNI filtering, and automated threat mitigation (`knowledge/security-anti-bypass-vpn-dns-defense`) |
 | **Telegram Downloader Bot (LXC 255)** | Debian 13 LXC (unprivileged, nested Docker) | `10.60.60.10` (`vmbr6`) | 🟢 **Live** | `dlbot` + aria2 (`@downloader96bot`, outbound long-polling), yt-dlp / gallery-dl / ffmpeg, Telegram media + bulk/guest intake, inline paused (2026-12-03), scanner + quarantine, boot `order=7`, Terraform managed (`iac/terraform/proxmox/lxc-downloader-bot.tf`). Torrent adapter (gluetun + aria2) is staged but **disabled until VPN credentials are supplied**; ownership claim is done from the phone (`projects/16-telegram-downloader-bot/runbook.md`) |
+| **Kiwix Offline Archive (LXC 270)** | Debian 13 LXC | `10.10.10.27` (`vmbr1`) | 🟢 **Live** | Native `kiwix-serve` 3.8.2 systemd service (:8080), read-only ZIM library under `/srv/kiwix`, Split-Horizon TLS via `nginx-safe` (`projects/17-kiwix-offline-archive`), Terraform managed (`iac/terraform/proxmox/lxc-kiwix.tf`); ZIM intake pending |
+| **Immich Photo Vault** | Held (future VM + Docker Compose) | `vmbr1` (Safe Internal) | ⏸️ **Held** | Held 2026-12-06 because Snowfox's current hardware cannot provide Immich's full machine-learning benefit; no LXC/VM, DB tenant, or photo storage provisioned |
 
 ---
 

@@ -59,7 +59,7 @@ Here is the exact capacity breakdown for your intended homelab suite:
 | **Downloader Bot (LXC 255)** | LXC | 2 vCPU | 1536 MiB (+512 swap) | ~35 MiB idle; ~500 MiB while yt-dlp/ffmpeg run (plus gluetun when torrents are enabled) | `vmbr6` |
 | **Telegram Hub (LXC 250)** | LXC | 1 vCPU | 512 MiB | ~70 MiB | `vmbr0` / `vmbr1` |
 | **Gitea + Actions (LXC 260)** | LXC | 1 vCPU | 1024 MiB | ~250 MiB | `vmbr1` |
-| **Kiwix / ZIM (LXC 270)** | LXC | 1 vCPU | 512 MiB | ~50 MiB | `vmbr1` |
+| **Kiwix / ZIM (LXC 270)** | LXC | 1 vCPU | 512 MiB | ~10 MiB idle (empty library) | `vmbr1` |
 | **Home Assistant (LXC 280)** | LXC | 2 vCPU | 1024 MiB | ~450 MiB | `vmbr3` |
 | **MQTT Broker (LXC 285)** | LXC | 1 vCPU | 256 MiB | ~30 MiB | `vmbr3` |
 | **TOTALS (Full Fleet):** | - | *Shared* | *~12.2 GB ceiling* | **~4.9 GiB Actual (idle)** | **Leaves ~2.7 GiB Free** |
@@ -67,3 +67,6 @@ Here is the exact capacity breakdown for your intended homelab suite:
 > [!TIP]
 > **Verdict on Hardware Headroom:**  
 > Your ThinkPad i5-3210M with 8 GB RAM is **more than capable** of running your complete planned suite. Because LXC containers do not allocate fixed memory blocks like traditional VMs, your actual steady-state memory usage across the entire fleet will be **under 5.0 GB**, leaving ~3 GB of memory for filesystem disk cache and burst traffic!
+
+> [!IMPORTANT]
+> **Immich is intentionally excluded from the fleet totals above.** On 2026-12-06 Immich was held because its machine-learning features are resource-heavy and Snowfox cannot provide the full Immich benefit within the current 8 GB RAM / i5-3210M / local storage budget. Do not add Immich to this table until a later design proves RAM, CPU, photo storage, database, backup/restore, and ML-on/ML-off behavior with measured headroom.
