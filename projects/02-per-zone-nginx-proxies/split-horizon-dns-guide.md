@@ -217,6 +217,8 @@ address=/short-admin.snowfox.live/10.10.10.10
 address=/photos.snowfox.live/10.10.10.10
 address=/ha.snowfox.live/10.10.10.10
 address=/internal.snowfox.live/10.10.10.10
+address=/mermaid.snowfox.live/10.10.10.10
+address=/kiwix.snowfox.live/10.10.10.10
 ```
 3. Restart DNS engine:
 ```bash

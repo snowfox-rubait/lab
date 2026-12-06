@@ -32,3 +32,7 @@ elif host.data.get("role") == "safe_ingress":
 # Short Links Manager Tier (LXC 225 on vmbr1)
 elif host.data.get("role") == "url_shortener_manager":
     from tasks import short_manager
+
+# Kiwix Offline Knowledge Archive Tier (LXC 270 on vmbr1)
+elif host.data.get("role") == "kiwix_server":
+    from tasks import kiwix

@@ -51,9 +51,11 @@ Each connecting application is provisioned with an isolated role and database un
 | **Vaultwarden** | `vaultwarden_db` | `vaultwarden_user` | `10.70.70.0/24` (masqueraded from `10.20.20.11` via OpenWrt VM) | `TCP: 5432` |
 | **Gitea** | `gitea_db` | `gitea_user` | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432` |
 | **n8n Automation** | `n8n_db` | `n8n_user` | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432`, `TCP: 6379` |
-| **Immich** | `immich_db` | `immich_user` | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432`, `TCP: 6379` |
+| **Immich (held)** | `immich_db` (not provisioned) | `immich_user` (not provisioned) | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432`, `TCP: 6379` |
 | **Neon Backup Sync**| `neon_backup_sync` | `backup_sync_bot` | `10.70.70.11/32` (`vmbr7`) | `TCP: 5432` |
 | **Supabase Backup** | `supabase_backup` | `backup_sync_bot` | `10.70.70.11/32` (`vmbr7`) | `TCP: 5432` |
+
+> **Immich hold note (2026-12-06):** The Immich row records the former tenant plan only. Immich is held because Snowfox's current hardware cannot provide its full machine-learning benefit; do not provision `immich_db`/`immich_user` or open Immich pinholes until Immich is explicitly resumed with a validated database/storage design.
 
 ---
 

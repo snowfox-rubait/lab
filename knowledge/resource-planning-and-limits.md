@@ -59,7 +59,7 @@ Here is the exact capacity breakdown for your intended homelab suite:
 | **Downloader Bot (LXC 255)** | LXC | 2 vCPU | 1536 MiB (+512 swap) | ~35 MiB idle; ~500 MiB while yt-dlp/ffmpeg run (plus gluetun when torrents are enabled) | `vmbr6` |
 | **Telegram Hub (LXC 250)** | LXC | 1 vCPU | 512 MiB | ~70 MiB | `vmbr0` / `vmbr1` |
 | **Gitea + Actions (LXC 260)** | LXC | 1 vCPU | 1024 MiB | ~250 MiB | `vmbr1` |
-| **Kiwix / ZIM (LXC 270)** | LXC | 1 vCPU | 512 MiB | ~50 MiB | `vmbr1` |
+| **Kiwix / ZIM (LXC 270)** | LXC | 1 vCPU | 512 MiB | ~10 MiB idle (empty library) | `vmbr1` |
 | **Home Assistant (LXC 280)** | LXC | 2 vCPU | 1024 MiB | ~450 MiB | `vmbr3` |
 | **MQTT Broker (LXC 285)** | LXC | 1 vCPU | 256 MiB | ~30 MiB | `vmbr3` |
 | **TOTALS (Full Fleet):** | - | *Shared* | *~12.2 GB ceiling* | **~4.9 GiB Actual (idle)** | **Leaves ~2.7 GiB Free** |
