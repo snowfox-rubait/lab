@@ -76,7 +76,7 @@ Send links or media here; the home server downloads them. Files stay at home, ex
 /aria2c <url>... [p=profile] [cookie=site/profile]
 /gdl <url>... [p=profile] [cookie=site/profile]
 /script — list registered scripts
-/script sub.py <url> [list|<lang>] — transcript .txt (default en) or subtitle language list
+/script sub.py <url> [list|<lang>|last<n> [lang]] — transcript(s) (default en), language list, or batch zip
 /script drive.py <url> — Google Drive file or folder
 /script mega.py <url> — public MEGA file or folder link
 yt-dlp video jobs also save description + thumbnail, embed English subtitles/thumbnail into MKV, and write transcripts/*.txt.
@@ -1516,9 +1516,10 @@ class Bot:
                 if jobdir not in resolved.parents or path.is_symlink() or not resolved.is_file():
                     continue
                 if resolved.stat().st_size > limit:
-                    await self.tg.send(cid, f"📄 #{job.id} transcript saved on the server, but it is too large to send back.")
+                    await self.tg.send(cid, f"📄 #{job.id} file saved on the server, but it is too large to send back.")
                     continue
-                await self.tg.send_document(cid, resolved, caption=f"📄 #{job.id} transcript")
+                caption = f"📦 #{job.id} transcripts" if resolved.suffix.lower() == ".zip" else f"📄 #{job.id} transcript"
+                await self.tg.send_document(cid, resolved, caption=caption)
                 sent += 1
 
     async def ask_confirm(self, job: Job, nc: NeedsConfirm) -> None:
