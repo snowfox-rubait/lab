@@ -13,7 +13,7 @@
 
 ## 🎯 1. What It Is
 
-A **single-user Telegram bot that acts as a remote control for the home server.** You send a link from your phone and the server downloads it while you are away. **Files stay at home; the bot never sends them back by default.** Two owner-initiated exceptions exist: `/script sub.py <url>` sends its cleaned transcript back as a `.txt` document, and `/files` lets the owner browse the downloads folder and explicitly confirm sending one file (up to 49 MB) back to the private chat.
+A **single-user Telegram bot that acts as a remote control for the home server.** You send a link from your phone and the server downloads it while you are away. **Files stay at home; the bot never sends them back by default.** Two owner-initiated exceptions exist: `/script sub.py <url> [list|<lang>]` sends its cleaned transcript (English by default) or subtitle-language list back as a `.txt` document, and `/files` lets the owner browse the downloads folder and explicitly confirm sending one file (up to 49 MB) back to the private chat.
 
 The design is split in two on purpose:
 
@@ -162,7 +162,7 @@ Illegal transitions are rejected in code. Every transition is recorded with a ti
 | **aria2 (torrent)** | JSON-RPC to an aria2 container **inside gluetun's network namespace** | Metadata is fetched first (`pause-metadata`), then big torrents prompt via buttons. |
 | **gallery-dl** | subprocess, argv array, server-side config | Cookies referenced by profile name. |
 | **telegram media** | Bot API `getFile` + streamed download to a `.part` file, then rename | Photos (largest size), videos, GIFs, documents and audio; capped by `limits.telegram_max_mb` (default 20, the Bot API ceiling). Voice, video notes and stickers are refused. `.torrent` documents are saved as files, not auto-started. |
-| **custom scripts** | named entries in `scripts.toml`, run via `prlimit`, clean env, cwd = job dir | `/script` with no argument lists the registered names. `sub.py` downloads English subtitles for one URL, writes `transcripts/*.txt`, and sends that transcript back. `drive.py` (gdown) downloads a Google Drive file/folder and `mega.py` a public MEGA link (megatools); both validate their host allowlist and keep output inside the job directory. |
+| **custom scripts** | named entries in `scripts.toml`, run via `prlimit`, clean env, cwd = job dir | `/script` with no argument lists the registered names. `sub.py` downloads subtitles for one URL (English by default; `list` writes the available manual/auto language codes, and a language code such as `bn` selects that language), writes `transcripts/*.txt`, and sends that transcript or language list back. `drive.py` (gdown) downloads a Google Drive file/folder and `mega.py` a public MEGA link (megatools); both validate their host allowlist and keep output inside the job directory. |
 
 ### 5.4 Pipeline
 

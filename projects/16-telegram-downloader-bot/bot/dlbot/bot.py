@@ -76,7 +76,7 @@ Send links or media here; the home server downloads them. Files stay at home, ex
 /aria2c <url>... [p=profile] [cookie=site/profile]
 /gdl <url>... [p=profile] [cookie=site/profile]
 /script — list registered scripts
-/script sub.py <url> — save a transcript .txt and send it back
+/script sub.py <url> [list|<lang>] — transcript .txt (default en) or subtitle language list
 /script drive.py <url> — Google Drive file or folder
 /script mega.py <url> — public MEGA file or folder link
 yt-dlp video jobs also save description + thumbnail, embed English subtitles/thumbnail into MKV, and write transcripts/*.txt.
@@ -955,6 +955,21 @@ class Bot:
             await self.tg.send(cid, f"'{name}' is not a registered script.\n" + "\n".join("• " + n for n in names))
             return
         entry = self.cfg.scripts[name]
+        script_args: list[str] = []
+        seen_name = False
+        for t in rest:
+            if t.startswith(("p=", "profile=", "cookie=")):
+                continue
+            if not seen_name and t == name:
+                seen_name = True
+                continue
+            script_args.append(t)
+        if script_args and not entry.get("user_args"):
+            await self.tg.send(cid, f"/script {name} does not accept extra arguments.")
+            return
+        if len(script_args) > 4 or any(len(t) > 64 or "\x00" in t for t in script_args):
+            await self.tg.send(cid, "Script arguments are too long.")
+            return
         if entry.get("needs_url", True):
             if not url:
                 await self.tg.send(cid, f"/script {name} needs a URL.")
@@ -995,7 +1010,11 @@ class Bot:
                     options["cookie_source"] = "none"
         else:
             options["cookie_source"] = "none"
-        await self._enqueue(cid, url or f"script://{name}", "script", None, profile, {"script": name, **options})
+        script_options: dict[str, Any] = {"script": name}
+        if script_args:
+            script_options["script_args"] = script_args
+        script_options.update(options)
+        await self._enqueue(cid, url or f"script://{name}", "script", None, profile, script_options)
 
     # ================================================================ management commands
     async def c_help(self, cid: int, _a: str) -> None:
