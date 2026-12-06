@@ -2,7 +2,7 @@
 id: EXP-003
 title: Single-Cable Multi-VLAN Trunking for Isolated IoT Wi-Fi (VLAN 30)
 date: 2026-10-23
-status: SUCCEEDED
+status: DEFERRED
 project: dual-openwrt-routing
 tags:
   - openwrt
@@ -15,6 +15,8 @@ tags:
 ---
 
 # EXP-003: Single-Cable Multi-VLAN Trunking for Isolated IoT Wi-Fi (VLAN 30)
+
+> **Activation status (2026-12-06): DEFERRED.** The trunk/bridge design is specified and `vmbr3`/`ha_iot` are provisioned, but client activation is pending real ESP32/ESP8266 MACs and the Wi-Fi passphrase; Home Assistant and Mosquitto are not deployed. Do not treat this experiment as a live IoT service. See [open-decisions triage](../../../knowledge/open-decisions-triage.md).
 
 ## 🎯 Objective
 Isolate physical IoT microcontrollers (ESP32 and ESP8266) onto a dedicated, low-power 2.4GHz wireless network while delivering their MQTT telemetry directly into Proxmox's Home Assistant & IoT Zone (`vmbr3` / `10.30.30.0/24`) without crossing or exposing the primary Home LAN (`192.168.1.0/24`).
@@ -238,3 +240,4 @@ uci commit firewall
    - Untagged: Home LAN (`192.168.1.0/24`)
    - VLAN 100: Raw fiber WAN ONU passthrough
    - VLAN 30: Isolated IoT sensor telemetry
+

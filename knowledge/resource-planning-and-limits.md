@@ -66,4 +66,5 @@ Here is the exact capacity breakdown for your intended homelab suite:
 
 > [!TIP]
 > **Verdict on Hardware Headroom:**  
-> Your ThinkPad i5-3210M with 8 GB RAM is **more than capable** of running your complete planned suite. Because LXC containers do not allocate fixed memory blocks like traditional VMs, your actual steady-state memory usage across the entire fleet will be **under 5.0 GB**, leaving ~3 GB of memory for filesystem disk cache and burst traffic!
+> The totals above cover only the listed fleet and **exclude Immich**. Because LXC containers consume resident RAM rather than fixed blocks, the listed fleet's steady-state usage stays **under 5.0 GB**, leaving ~3 GB for filesystem cache and burst traffic. **Immich is held (2026-12-06):** upstream needs 6 GB minimum / 8 GB recommended with ML enabled, which this 8 GB host cannot credibly provide alongside the fleet. Storage and backup are the other binding constraints: a single 120 GB disk with no verified backup/restore path as of the 2026-12-05 audit. See [open-decisions triage](open-decisions-triage.md).
+
