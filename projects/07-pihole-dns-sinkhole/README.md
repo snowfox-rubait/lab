@@ -13,7 +13,7 @@
 
 1. **Hardware Offload:** Offload all heavy DNS filtering, adblocking, and domain sinkholing away from the resource-constrained TP-Link Archer C6 v3 router (16MB flash, 128MB RAM) into the Proxmox hypervisor, preventing MT7603E wireless driver crashes and out-of-memory lockups.
 2. **Universal Content Protection:** Enforce a strict network-wide baseline that eliminates adult/pornographic domains, known malware/phishing hosts, and intrusive advertising across all home devices.
-3. **Fail-Safe Nightly Fallback:** Guarantee uninterrupted, filtered DNS resolution during the nightly Proxmox power-down window (00:00 to 07:00 AM) through router-enforced sequential upstream failover to Cloudflare for Families (`1.1.1.3`).
+3. **Fail-Safe Nightly Fallback:** Guarantee uninterrupted, filtered DNS resolution during the nightly Proxmox power-down window (00:00 to 07:00 AM) through router-enforced sequential upstream failover to Cloudflare for Families (`1.1.1.3`). **Status (2026-12-06): dormant** — the midnight shutdown is currently disabled (power-manager split: battery protection active, time-based shutdown commented out), so this fallback now covers any Pi-hole outage rather than a nightly window. It becomes a nightly path again only if the time-based shutdown is re-enabled. See [open-decisions triage](../../knowledge/open-decisions-triage.md).
 4. **DNS Bypass Resistance & Hardening:** Enforce strict DNS bypass resistance against unauthorized manual DNS overrides (port 53 DNAT redirection) and encrypted DNS leaks (port 853 DoT/DoQ dropping) on the physical router.
 
 ---
@@ -140,7 +140,7 @@ While the current policy enforces a uniform baseline across the entire household
 
 | Related Project | Interface / Dependency Point | How It Interacts |
 | :--- | :--- | :--- |
-| [00-proxmox-host](../00-proxmox-host/runbook.md) | Host Hypervisor & Power Management | Hosts LXC 205 on `vmbr0`. Controls nightly sleep (00:00) and 7:00 AM RTC/WOL wake-up cycles. |
+| [00-proxmox-host](../00-proxmox-host/runbook.md) | Host Hypervisor & Power Management | Hosts LXC 205 on `vmbr0`. Nightly sleep is currently disabled (2026-12-06 power-manager split; battery protection remains active). |
 | [01-dual-openwrt-routing](../01-dual-openwrt-routing/runbook.md) | Gateway Routing, DHCP & Firewall | Upstream `dnsmasq` sequential failover, DHCP option announcement, Layer-2 `fw4` MAC allowlist, and anti-bypass DNAT rules. |
 | [ADR-005](../../knowledge/architecture-decisions.md#adr-005-out-of-band-pi-hole-dns-sinkhole-and-strict-fallback-parental-controls) | Architectural Decision Log | Formal decision record, problem statement, threat model, and verification proofs. |
 | [inventory.md](../../inventory.md) | Asset Registry | Master entry for LXC 205, `MAC_PIHOLE_OOB`, and active deployment status. |
@@ -151,3 +151,4 @@ While the current policy enforces a uniform baseline across the entire household
 
 For day-to-day administration, gravity updates, client-group database queries, and troubleshooting procedures, see the companion runbook:
 - 📘 [Pi-hole Operations & Maintenance Runbook](runbook.md)
+

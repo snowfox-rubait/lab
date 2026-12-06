@@ -1,6 +1,6 @@
 # Project 11: Multi-WAN Load Balancing (`mwan3`)
 
-> **Status:** Stage 1 Staged & Documented (Zero Downtime / Awaiting Off-Peak Maintenance Window)  
+> **Status:** Stage 1 Staged & Documented — **blocked on ISP concurrent-PPPoE confirmation** (simultaneous dual sessions are unverified per the EXP-002 evidence matrix; Mode 1/2 switching is already verified). Deployment still requires an off-peak maintenance window  
 > **Parent Architecture:** [01-dual-openwrt-routing](../01-dual-openwrt-routing/README.md) & [EXP-002 VLAN Trunking](../01-dual-openwrt-routing/experiments/002-vlan-trunking.md)  
 > **Target Devices:** Physical TP-Link Archer C6 v3 (`192.168.1.1`) & Proxmox OpenWrt VM 100 (`192.168.1.129`)
 
@@ -143,3 +143,4 @@ ssh root@192.168.1.1
 wan-mode 1
 ```
 *Result:* Immediately reverts to standard single-WAN Mode 1 routing with 0% lingering packet marking.
+

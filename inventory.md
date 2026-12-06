@@ -22,7 +22,7 @@
 | **Short Link Manager**      | Private Short-Link Admin UI         | Debian 13 LXC (Proxmox LXC 225)     | Web UI: `http://10.10.10.35:8080` (`projects/13-personal-url-shortener`)      |
 | **n8n Automation Engine**   | Low-Code Event & Incident Engine    | Debian 13 LXC (Proxmox LXC 240)     | Web UI: `https://n8n.snowfox.live` (`projects/08-n8n-workflow-automation`)    |
 | **Mermaid Diagram Server**  | Diagram Editor & Renderer           | Debian 13 LXC (Proxmox LXC 245)     | Web UI: `https://mermaid.snowfox.live` (`projects/14-mermaid-diagram-server`) |
-| **Telegram Bot Hub**        | Central Alerting & Dispatcher       | Node/Python daemon (Planned)        | Bot API (`projects/09-telegram-bot-hub`)                                      |
+| **Telegram Bot Hub**        | Central Alerting & Dispatcher       | n8n receiver live (Project 09 Phase 2); standalone daemon not built        | Bot API (`projects/09-telegram-bot-hub`)                                      |
 | **MIU Routine Assistant**   | Class Routine Edge Assistant        | Cloudflare Worker + GitHub Actions  | `https://routine.snowfox.live` (`projects/15-miuroutine-automation`)          |
 | **Telegram Downloader Bot** | Remote Media & File Downloader      | Debian 13 LXC (Proxmox LXC 255, unprivileged) | `ssh root@10.60.60.10` (`projects/16-telegram-downloader-bot`)         |
 | **Kiwix Offline Archive**   | Offline ZIM Knowledge Server        | Debian 13 LXC (Proxmox LXC 270)     | Web UI: `https://kiwix.snowfox.live` (`projects/17-kiwix-offline-archive`) |
@@ -153,7 +153,7 @@ The HP EliteDesk Mini PC currently runs several local services:
 | **Proxmox Hypervisor** | ThinkPad Laptop | `192.168.1.2` (`vmbr0`) / `100.127.129.106` (Tailscale) | 🟢 **Live** | PVE 9.2.2, kernel 7.0, Tailscale Subnet Router (`pve-thinkpad` routes `10.10.10.0/24`, `10.30.30.0/24`, `192.168.1.0/24`), `power-manager.sh` (`projects/00-proxmox-host/scripts/power-manager.sh`), `wake-proxmox` (`projects/00-proxmox-host/scripts/wake-proxmox`), `wol.service` |
 | **Virtual Router (VM 100)** | OpenWrt 25.12.6 VM | `192.168.1.129` (`vmbr0`) | 🟢 **Live** | Standby `wan_vlan` (VLAN 100), gateway for `safe_internal`, `public_ingress`, and `ha_iot` zones |
 | **WAN Controller (LXC 200)**| Debian 12 LXC | `192.168.1.130` (`vmbr0`) | 🟢 **Live** | Nginx + Python API (`projects/01-dual-openwrt-routing/wan-controller/app.py`), Web dashboard on port 80 |
-| **Pi-hole DNS Sinkhole (LXC 205)**| Debian 12 LXC | `192.168.1.135` (`vmbr0`) | 🟢 **Live** | Pi-hole v6.8, StevenBlack adult & ad blocklists (228k+ domains), strict fallback upstream (`1.1.1.3` Cloudflare for Families during Proxmox midnight-7 AM sleep), and anti-bypass firewall DNAT/port 853 drops (`projects/07-pihole-dns-sinkhole`) |
+| **Pi-hole DNS Sinkhole (LXC 205)**| Debian 12 LXC | `192.168.1.135` (`vmbr0`) | 🟢 **Live** | Pi-hole v6.8, StevenBlack adult & ad blocklists (228k+ domains), strict fallback upstream (`1.1.1.3` Cloudflare for Families if Pi-hole is offline; midnight shutdown currently disabled, 2026-12-06), and anti-bypass firewall DNAT/port 853 drops (`projects/07-pihole-dns-sinkhole`) |
 | **Local Mini PC Services** | Docker on HP EliteDesk | `192.168.1.197` (LAN) | 🟢 **Live** | SearXNG, Ollama LLM, n8n (Local Docker Vaultwarden stopped; migrated to Proxmox) |
 | **IoT Wi-Fi (VLAN 30)** | Archer C6 `radio0` | `10.30.30.0/24` (`vmbr3`) | 🟡 **Ready** | Specification complete (`EXP-003`). Ready to deploy upon entering hardware MACs. |
 | **Public Reverse Proxy (`nginx-public` LXC 202)**| Debian 13 LXC | `10.20.20.10` (`vmbr2`) | 🟢 **Live** | Nginx reverse proxy + `cloudflared` tunnel daemon servicing `vault.snowfox.live` (`projects/02-per-zone-nginx-proxies`) |
@@ -201,12 +201,7 @@ Host phone
     User u0_a344
     Port 8022
 
-Host laptop
-    # ThinkPad (Proxmox host) standby Wi-Fi NIC (wlp3s0 / 192.168.1.153) — same machine, secondary access path
-    HostName 192.168.1.153
-    User haw
-    Port 22
-    IdentityFile ~/.ssh/id_rsa_gemini_codeberg
+# Host laptop retired 2026-12-06: the former `User haw` alias pointed at 192.168.1.153, which is the ThinkPad standby Wi-Fi reservation, not a haw login. Verified Proxmox access is `root` via Host proxmox above. See knowledge/open-decisions-triage.md.
 ```
 
 ---
@@ -229,3 +224,4 @@ The OpenWrt VM (VM 100) interfaces are unified with the master architecture zone
 | *Pending* | *None (Host virtual)* | `vmbr4` | *Pending* | `10.40.40.1/24` | Unsafe Online Zone (*Arr, Torrent) | ⚪ Bridge Ready |
 | *Pending* | *None (Host virtual)* | `vmbr5` | *Pending* | `10.50.50.1/24` | Direct Protocol DMZ (Asterisk, Mail) | ⚪ Bridge Ready |
 | `net6` (`virtio`) | *None (Host virtual)* | `vmbr6` | `eth6` (`bots`) | `10.60.60.1/24` | Management Bots Zone (downloader bot; default-deny + WAN/DNS egress) | 🟢 Live |
+

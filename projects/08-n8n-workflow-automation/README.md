@@ -118,7 +118,7 @@ An autonomous security watchdog designed to detect credential compromise and ass
 - [x] **Phase 3: Ingress & Split-Horizon TLS:** Routed through `nginx-safe` (`10.10.10.10`) on `https://n8n.snowfox.live` with WebSocket support.
 - [x] **Phase 4: Declarative Infrastructure:** Fully managed via Terraform (`iac/terraform/proxmox/lxc-n8n.tf`).
 - [ ] **Phase 5: Vaultwarden Watchdog Node:** Build the Bitwarden CLI sidecar and test `bw report password-health` in sandbox.
-- [ ] **Phase 6: Multi-Service Alert Dispatcher:** Integrate Proxmox backup notifications, OpenWrt WAN status changes, and Pi-hole DNS sinkhole statistics into unified n8n workflows.
+- [ ] **Phase 6: Multi-Service Alert Dispatcher:** Integrate Proxmox backup notifications, OpenWrt WAN status changes, and Pi-hole DNS sinkhole statistics into unified n8n workflows. *(Partially delivered elsewhere: the downloader-bot alert receiver shipped under Project 09 Phase 2 on 2026-12-02 with a real-sender test delivered. Remaining Phase 6 scope is the Proxmox/WAN/Pi-hole dispatchers plus observing one natural hub alert.)*
 
 ---
 
@@ -203,4 +203,5 @@ WantedBy=multi-user.target
 - **Symptoms:** During initial npm package compilation, the process exited with code `143` (SIGTERM).
 - **Root Cause:** Running an uncoordinated Terraform state sync during active package installation signaled the container.
 - **Engineering Solution:** Completed Terraform import with protective lifecycle blocks first, then re-ran `npm install -g --legacy-peer-deps n8n`. Because npm already cached downloaded packages in `/root/.npm`, the subsequent run finished cleanly and linked `/usr/bin/n8n`.
+
 
