@@ -329,6 +329,31 @@ def test_bot_send_files_only_sends_configured_transcripts(cfg, db, tmp_path):
     assert tg.msgs == []
 
 
+def test_bot_send_files_sends_batch_zip(cfg, db, tmp_path):
+    cfg.scripts["sub.py"] = {"send_files": ["transcripts/*.txt", "transcripts.zip"]}
+    jobdir = Path(cfg.path("downloads")) / "job2"
+    (jobdir / "transcripts").mkdir(parents=True)
+    (jobdir / "transcripts" / "batch-index.txt").write_text("index")
+    (jobdir / "transcripts.zip").write_bytes(b"PK-fake")
+
+    class TG:
+        def __init__(self):
+            self.docs = []
+
+        async def send_document(self, cid, path, caption=""):
+            self.docs.append((cid, Path(path).name, caption))
+
+        async def send(self, cid, text):
+            pass
+
+    tg = TG()
+    bot = Bot(cfg, db, tg, sched=None, adapters={}, hub=None)  # type: ignore[arg-type]
+    j = SimpleNamespace(id=8, adapter="script", options={"script": "sub.py"}, dirname="job2", chat_id=123)
+    asyncio.run(bot.send_files(j))  # type: ignore[arg-type]
+    assert tg.docs == [(123, "batch-index.txt", "📄 #8 transcript"),
+                       (123, "transcripts.zip", "📦 #8 transcripts")]
+
+
 # ------------------------------------------------------------------ scanner
 def _mk(tmp, name, data=b"hello"):
     d = tmp / "job"; d.mkdir(exist_ok=True)

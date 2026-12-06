@@ -40,8 +40,8 @@ path = "/opt/dlbot/scripts/sub.py"
 needs_url = true
 args = []
 user_args = true
-timeout_minutes = 30
-send_files = ["transcripts/*.txt"]
+timeout_minutes = 360
+send_files = ["transcripts/*.txt", "transcripts.zip"]
 EOF
   chown root:dl "$ETC/scripts.toml"; chmod 640 "$ETC/scripts.toml"
 fi
