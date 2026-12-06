@@ -13,6 +13,7 @@ timeout_minutes = 60
 path = "/opt/dlbot/scripts/sub.py"
 needs_url = true
 args = []
+user_args = true  # chat may add one validated selection: list or a language code
 timeout_minutes = 30
 send_files = ["transcripts/*.txt"]  # only these outputs are sent back to chat
 

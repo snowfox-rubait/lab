@@ -258,6 +258,51 @@ def test_script_command_uses_domain_rule_profile(cfg, db, monkeypatch):
                     "profile": "youtube", "options": {"script": "sub.py", "cookie_source": "rule"}}
 
 
+def test_script_command_passes_user_args_only_when_enabled(cfg, db, monkeypatch):
+    cfg.scripts = {"sub.py": {"path": "/opt/dlbot/scripts/sub.py", "needs_url": True, "user_args": True}}
+    bot = Bot(cfg, db, object(), None, {}, object())  # type: ignore[arg-type]
+    seen = {}
+
+    async def fake_enqueue(cid, url, adapter, preset, profile, options):
+        seen.update(url=url, adapter=adapter, profile=profile, options=options)
+
+    async def ok_url(url):
+        return None
+
+    monkeypatch.setattr(bot, "_enqueue", fake_enqueue)
+    monkeypatch.setattr("dlbot.bot.ssrf.check_url", ok_url)
+    asyncio.run(bot.c_script(123, "sub.py https://www.youtube.com/watch?v=x bn"))
+    assert seen["options"] == {"script": "sub.py", "script_args": ["bn"], "cookie_source": "none"}
+
+    s = ScriptAdapter(cfg)
+    monkeypatch.setattr(s, "resolve", lambda name: (Path("/opt/dlbot/scripts/sub.py"),
+                                                    {"needs_url": True, "args": [], "user_args": True}))
+    argv = s.build_argv(job(options={"script": "sub.py", "script_args": ["bn"]}),
+                        "https://www.youtube.com/watch?v=x", "sub.py")
+    assert argv[-3:] == ["--", "https://www.youtube.com/watch?v=x", "bn"]
+
+
+def test_script_command_refuses_extra_args_without_user_args(cfg, db, monkeypatch):
+    cfg.scripts = {"drive.py": {"path": "/opt/dlbot/scripts/drive.py", "needs_url": True}}
+
+    class TG:
+        def __init__(self):
+            self.msgs = []
+
+        async def send(self, cid, text):
+            self.msgs.append(text)
+
+    tg = TG()
+    bot = Bot(cfg, db, tg, None, {}, object())  # type: ignore[arg-type]
+
+    async def ok_url(url):
+        return None
+
+    monkeypatch.setattr("dlbot.bot.ssrf.check_url", ok_url)
+    asyncio.run(bot.c_script(123, "drive.py https://drive.google.com/file/d/x extra"))
+    assert tg.msgs == ["/script drive.py does not accept extra arguments."]
+
+
 def test_bot_send_files_only_sends_configured_transcripts(cfg, db, tmp_path):
     cfg.scripts["sub.py"] = {"send_files": ["transcripts/*.txt"]}
     jobdir = Path(cfg.path("downloads")) / "job1"

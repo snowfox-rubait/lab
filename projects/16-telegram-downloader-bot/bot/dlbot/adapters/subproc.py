@@ -81,6 +81,7 @@ class ScriptAdapter(Adapter):
         path = "/opt/dlbot/scripts/fetch_site.py"   # must live under paths.scripts
         needs_url = true
         args = ["--quality", "high"]                # fixed, server-side arguments
+        user_args = false                           # opt-in: chat may add validated script_args
         timeout_minutes = 60
     """
     name = "script"
@@ -112,8 +113,15 @@ class ScriptAdapter(Adapter):
             argv += [prlimit, "--nofile=1024", "--nproc=128", "--cpu=3600", "--as=2147483648", "--"]
         interp = ["python3"] if path.suffix == ".py" else []
         argv += [*interp, str(path), *[str(a) for a in entry.get("args", [])]]
+        script_args: list[str] = []
+        if entry.get("user_args"):
+            raw_args = (job.options or {}).get("script_args") or []
+            if isinstance(raw_args, list):
+                script_args = [str(a) for a in raw_args if isinstance(a, str) and "\x00" not in a and len(a) <= 64][:4]
         if entry.get("needs_url", True) and url:
-            argv += ["--", url]
+            argv += ["--", url, *script_args]
+        else:
+            argv += script_args
         return argv
 
     async def run(self, job: Any, url: str, jobdir: Path, report: Report) -> None:

@@ -39,6 +39,7 @@ if ! grep -q '^\[script\."sub\.py"\]' "$ETC/scripts.toml"; then
 path = "/opt/dlbot/scripts/sub.py"
 needs_url = true
 args = []
+user_args = true
 timeout_minutes = 30
 send_files = ["transcripts/*.txt"]
 EOF
