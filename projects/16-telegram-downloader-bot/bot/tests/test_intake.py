@@ -51,6 +51,7 @@ class FakeTG:
 class FakeDB:
     def __init__(self):
         self.meta = {"owner_id": "42"}
+        self.pending = {}
 
     def meta_get(self, key, default=None):
         return self.meta.get(key, default)
@@ -60,6 +61,15 @@ class FakeDB:
             self.meta.pop(key, None)
         else:
             self.meta[key] = value
+
+    def pending_put(self, tok, kind, payload):
+        self.pending[tok] = (kind, payload)
+
+    def pending_pop(self, tok):
+        return self.pending.pop(tok, None)
+
+    def pending_get(self, tok, max_age=None):
+        return self.pending.get(tok)
 
 
 def make_bot(tg=None):
@@ -115,6 +125,68 @@ def test_guest_message_queues_replied_link():
     asyncio.run(bot.on_guest_message(msg))
     assert seen == [(42, "https://example.com/v", "ytdlp")]
     assert "Queued" in tg.guest_answers[0]
+
+
+def test_guest_bare_mention_sends_picker_instead_of_queueing():
+    tg = FakeTG()
+    bot = Bot(FakeCfg(), FakeDB(), tg, None, {}, None)  # type: ignore[arg-type]
+    seen = []
+
+    async def fake_submit(cid, url, **kw):
+        seen.append((cid, url, kw.get("force")))
+        return "queued"
+
+    bot.submit = fake_submit  # type: ignore[method-assign]
+    msg = {
+        "guest_query_id": "g2",
+        "guest_bot_caller_user": {"id": 42},
+        "text": "@downloader96bot",
+        "reply_to_message": {"text": "watch", "entities": [{"type": "text_link", "url": "https://example.com/v"}]},
+    }
+    asyncio.run(bot.on_guest_message(msg))
+    assert seen == []  # nothing queued until the owner picks
+    assert "What should I do with it?" in tg.sent[0]
+    flat = [b for row in tg.sent_buttons[0] for b in row]
+    assert flat[0][0] == "🎬 Video" and flat[2][0] == "📝 Subtitles"
+    callbacks = [d for _, d in flat]
+    assert any(d.endswith(":subs") for d in callbacks)
+    assert any(d.endswith(":ytdlp") for d in callbacks)
+    assert "Check your private chat" in tg.guest_answers[0]
+
+
+def test_guest_picker_choice_enqueues(monkeypatch):
+    tg = FakeTG()
+    db = FakeDB()
+    bot = Bot(FakeCfg(), db, tg, None, {}, None)  # type: ignore[arg-type]
+    seen = []
+
+    async def fake_submit(cid, url, **kw):
+        seen.append((cid, url, kw.get("force"), kw.get("preset")))
+        return "queued"
+
+    bot.submit = fake_submit  # type: ignore[method-assign]
+    tok = bot._pend("guest_pick", {"url": "https://example.com/v"})
+    asyncio.run(bot.on_callback({"id": "cb1", "data": f"x:{tok}:audio",
+                                 "message": {"chat": {"id": 42}, "message_id": 7}}))
+    assert seen == [(42, "https://example.com/v", "ytdlp", "audio")]
+    assert tg.edits[0][2] == "OK: Audio"
+    assert db.pending == {}  # one-shot: the picker token is consumed
+
+
+def test_guest_picker_subtitles_runs_sub_script():
+    tg = FakeTG()
+    bot = Bot(FakeCfg(), FakeDB(), tg, None, {}, None)  # type: ignore[arg-type]
+    seen = []
+
+    async def fake_c_script(cid, args):
+        seen.append(args)
+
+    bot.c_script = fake_c_script  # type: ignore[method-assign]
+    tok = bot._pend("guest_pick", {"url": "https://example.com/v"})
+    asyncio.run(bot.on_callback({"id": "cb1", "data": f"x:{tok}:subs",
+                                 "message": {"chat": {"id": 42}, "message_id": 7}}))
+    assert seen == ["sub.py https://example.com/v"]
+    assert tg.edits[0][2] == "OK: subtitles"
 
 
 # ------------------------------------------------------------------ media

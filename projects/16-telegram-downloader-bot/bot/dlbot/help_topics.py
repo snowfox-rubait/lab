@@ -17,7 +17,7 @@ HELP_TOPICS: dict[str, dict[str, str]] = {
 • Media: send a photo, video, GIF, document or audio file up to 20 MB. Voice, video notes and stickers are refused.
 • Bulk: send a .txt, .urls or .list file with one link per line (up to 50 links).
 • Reply: in this chat, reply to a link or media with @save ytdlp, @save aria2c, @save gdl or @save auto.
-• Guest: in another chat, reply to a link or media with @downloader96bot ytdlp, aria2c, gdl or auto. Exact @save cannot summon a guest bot.
+• Guest: in another chat, reply to a link or media with @downloader96bot. With nothing after it, you get a picker in your private chat (Video / Audio / Subtitles / 720p / gallery-dl / Direct); add ytdlp, aria2c, gdl or auto to queue it directly. Exact @save cannot summon a guest bot.
 
 🎛️ Methods
 /ytdlp <url>... [preset] [p=profile] [cookie=<redacted>]

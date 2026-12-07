@@ -630,6 +630,19 @@ class Bot:
         force, preset, profile = parse_save_tokens(text)
         target = m.get("reply_to_message") or m
         urls = extract_message_urls(target)
+        if urls and force is None and preset is None and profile is None:
+            # Bare mention: don't guess — offer a picker in the private chat.
+            url = urls[0]
+            tok = self._pend("guest_pick", {"url": url})
+            more = f" (+{len(urls) - 1} more)" if len(urls) > 1 else ""
+            await self.tg.send(self.owner, f"🔗 Guest link{more}\n{redact_url(url)}\nWhat should I do with it?",
+                               [[("🎬 Video", f"x:{tok}:ytdlp"), ("🎵 Audio", f"x:{tok}:audio"),
+                                 ("📝 Subtitles", f"x:{tok}:subs")],
+                                [("720p", f"x:{tok}:720p"), ("gallery-dl", f"x:{tok}:gallerydl"),
+                                 ("Direct", f"x:{tok}:aria2")],
+                                [("Cancel", f"x:{tok}:no")]])
+            await self.tg.answer_guest_query(qid, "Check your private chat with the bot.")
+            return
         if urls:
             cap = int(self.cfg.g("limits.max_urls_per_message", 10))
             statuses = []
@@ -780,6 +793,21 @@ class Bot:
                 await self.tg.edit(cid, mid, redact(await self.sched.cancel(p["job_id"])))
             else:
                 await self.tg.edit(cid, mid, "Cancelled.")
+            return
+        if kind == "guest_pick":
+            labels = {"ytdlp": "Video", "audio": "Audio", "subs": "subtitles", "720p": "720p",
+                      "gallerydl": "gallery-dl", "aria2": "Direct"}
+            if not cid:
+                return
+            await self.tg.edit(cid, mid, f"OK: {labels.get(choice, choice)}")
+            if choice == "subs":
+                await self.c_script(cid, f"sub.py {p['url']}")
+            else:
+                mapping = {"ytdlp": ("ytdlp", None), "audio": ("ytdlp", "audio"),
+                           "720p": ("ytdlp", "720p"), "gallerydl": ("gallerydl", None),
+                           "aria2": ("aria2", None)}
+                force, preset = mapping.get(choice, (None, None))
+                await self.submit(cid, p["url"], force=force, preset=preset)
             return
         await self.tg.edit(cid, mid, f"OK: {choice}")
         if kind == "adapter":
