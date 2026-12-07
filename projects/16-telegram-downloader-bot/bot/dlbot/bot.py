@@ -26,6 +26,8 @@ from .cookiejar import CookieJar, CookieJarError, is_bundle_document
 from .db import DB, TERMINAL, Job, normalize_url
 from .files import (Entry, FileBrowserError, TooBig, breadcrumb, check_sendable, fmt_mtime,
                     list_entries, paginate, resolve_inside, truncate_label)
+from .help_topics import (HELP, HELP_INDEX, HELP_TOPICS, help_back_keyboard, help_index_text,
+                          help_keyboard, help_topic_key, help_topic_text)
 from .redact import redact, redact_url
 from .scheduler import Scheduler
 from .tg import Telegram, TelegramError
@@ -40,11 +42,11 @@ METHODS = {"ytdlp": "ytdlp", "yt-dlp": "ytdlp", "aria2": "aria2", "aria2c": "ari
            "gdl": "gallerydl", "gallerydl": "gallerydl", "gallery-dl": "gallerydl",
            "torrent": "torrent", "auto": None}
 COMMAND_MENU = [
-    {"command": "help", "description": "Help: all download options"},
+    {"command": "help", "description": "Help: /help [topic]"},
     {"command": "ytdlp", "description": "yt-dlp download: /ytdlp <url>... [preset]"},
     {"command": "aria2c", "description": "Direct download: /aria2c <url>..."},
     {"command": "gdl", "description": "gallery-dl download: /gdl <url>..."},
-    {"command": "script", "description": "Scripts: /script sub.py <url> for transcript"},
+    {"command": "script", "description": "Scripts: /script sub.py|drive.py|mega.py <url>"},
     {"command": "queue", "description": "Queued and running jobs"},
     {"command": "status", "description": "Job detail: /status [id]"},
     {"command": "cancel", "description": "Cancel a job: /cancel <id|all>"},
@@ -61,50 +63,6 @@ COMMAND_MENU = [
     {"command": "cookie", "description": "Cookie jar: /cookie list"},
     {"command": "update", "description": "Run the pinned yt-dlp updater"},
 ]
-HELP = """📥 Downloader bot
-Send links or media here; the home server downloads them. Files stay at home, except transcripts from sub.py and files you pick with /files.
-
-⬇️ Download
-• Links: paste one or several links. Duplicate links are skipped.
-• Media: send a photo, video, GIF, document or audio file up to 20 MB. Voice, video notes and stickers are refused.
-• Bulk: send a .txt, .urls or .list file with one link per line (up to 50 links).
-• Reply: in this chat, reply to a link or media with @save ytdlp, @save aria2c, @save gdl or @save auto.
-• Guest: in another chat, reply to a link or media with @downloader96bot ytdlp, aria2c, gdl or auto.
-
-🎛️ Methods
-/ytdlp <url>... [preset] [p=profile] [cookie=site/profile]
-/aria2c <url>... [p=profile] [cookie=site/profile]
-/gdl <url>... [p=profile] [cookie=site/profile]
-/script — list registered scripts
-/script sub.py <url> [list|<lang>|last<n> [lang]] — transcript(s) (default en), language list, or batch zip
-/script drive.py <url> — Google Drive file or folder
-/script mega.py <url> — public MEGA file or folder link
-yt-dlp video jobs also save description + thumbnail, embed English subtitles/thumbnail into MKV, and write transcripts/*.txt.
-
-🍪 Cookies
-Send a Cookie Master Bot encrypted .json bundle here to import it.
-/cookie list — show cookie-jar entries and pins
-/cookie pins — show scoped cookie pins
-/cookie unpin <host|all> — clear cookie pins
-cookie=site/profile — use that cookie and pin it for that tool + site
-Every queued download says which cookie it used and how it was selected.
-
-🧲 Torrents
-Magnets and .torrent links are accepted, but torrent jobs stay held until the VPN torrent stack is enabled.
-
-📋 Jobs
-/queue · /status [id] · /cancel <id|all>
-/pause <id> · /resume <id> · /retry <id>
-Job messages include Pause, Resume, Cancel and Retry buttons where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.
-
-📂 Files
-/files [job-id] — browse the downloads folder and send a file back here (up to 49 MB). Tap a file to see its details, then Download to confirm.
-
-🛠️ Server
-/logs [id] · /disk · /health · /info
-/limit [2M|off|jobs N] · /rules · /update"""
-
-
 def bar(done: int | None, total: int | None, width: int = 12) -> str:
     if not total or done is None:
         return ""
@@ -349,7 +307,8 @@ class Bot:
         self.db.meta_set("claim_expires", None)
         await self.tg.delete(chat_id, msg_id)  # remove the code from the chat history
         log.info("ownership claimed by id %s", user_id)
-        await self.tg.send(chat_id, "✅ Ownership claimed. You are now the only allowed user.\n\n" + HELP)
+        await self.tg.send(chat_id, "✅ Ownership claimed. You are now the only allowed user.\n\n" + HELP_INDEX,
+                           buttons=help_keyboard())
 
     # ================================================================ polling
     async def poll(self) -> None:
@@ -718,6 +677,23 @@ class Bot:
     async def on_callback(self, cq: dict) -> None:
         data, msg = cq.get("data", ""), cq.get("message") or {}
         cid, mid = msg.get("chat", {}).get("id"), msg.get("message_id")
+        if data.startswith("h:"):  # /help topic buttons
+            await self.tg.answer(cq["id"])
+            topic = data[2:]
+            if topic == "index":
+                text, buttons = HELP_INDEX, help_keyboard()
+            elif topic in HELP_TOPICS:
+                text, buttons = help_topic_text(topic), help_back_keyboard()
+            else:
+                text, buttons = HELP_INDEX, help_keyboard()
+            if cid and mid:
+                try:
+                    await self.tg.edit(cid, mid, text, buttons)
+                except TelegramError:
+                    pass
+            elif cid:
+                await self.tg.send(cid, text, buttons=buttons)
+            return
         if data.startswith("j:"):  # job action buttons on status messages
             try:
                 _p, jid_s, action = data.split(":", 2)
@@ -1017,8 +993,16 @@ class Bot:
         await self._enqueue(cid, url or f"script://{name}", "script", None, profile, script_options)
 
     # ================================================================ management commands
-    async def c_help(self, cid: int, _a: str) -> None:
-        await self.tg.send(cid, HELP)
+    async def c_help(self, cid: int, a: str) -> None:
+        key = help_topic_key(a)
+        if not a:
+            await self.tg.send(cid, HELP_INDEX, buttons=help_keyboard())
+            return
+        if key is None:
+            await self.tg.send(cid, f"Unknown help topic: {a.strip().split()[0]}\n\n{HELP_INDEX}",
+                               buttons=help_keyboard())
+            return
+        await self.tg.send(cid, help_topic_text(key), buttons=help_back_keyboard())
 
     async def c_queue(self, cid: int, _a: str) -> None:
         jobs = self.db.list({"queued", "downloading", "paused", "scanning"}, limit=30)
