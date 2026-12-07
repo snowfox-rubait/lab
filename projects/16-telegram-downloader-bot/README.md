@@ -101,14 +101,15 @@ Following [ADR-001](../../knowledge/architecture-decisions.md#adr-001-master-top
 | Command | Meaning |
 | :--- | :--- |
 | `/info` | Versions, uptime, adapters, ffmpeg, VPN state |
-| `/queue` | Queued and running jobs |
-| `/status [id]` | Detail for one job (progress, speed, ETA, state history) |
-| `/cancel <id\|all>` · `/pause <id>` · `/resume <id>` · `/retry <id>` | Job control |
+| `/queue` | Queued and running jobs, with tappable #id buttons and Cancel all (confirm first) |
+| `/status [id]` | Detail for one job (progress, speed, ETA, state history); without an id, lists recent jobs with tappable #id buttons |
+| `/cancel <id\|all>` · `/pause <id>` · `/resume <id>` · `/retry <id>` | Job control (also as buttons on job messages) |
 | `/logs [id]` | Last redacted log lines for a job (or for the bot) |
-| `/disk` | Free space and largest job directories |
+| `/disk` | Free space and largest job directories, with Browse files buttons for job folders |
 | `/files [job-id]` | Browse downloads (10 per page) and send one file back after a confirm card |
 | `/health` | aria2 RPC, torrent RPC + VPN, disk, DB, ffmpeg, yt-dlp version, last backup age |
-| `/limit [speed\|jobs]` | Show or set the global speed cap / concurrency (`/limit 2M`, `/limit off`) |
+| `/server` | Panel with Logs, Disk, Health, Info, Rules and Update buttons (Update asks first) |
+| `/limit [speed\|jobs]` | Show or set the global speed cap / concurrency (`/limit 2M`, `/limit off`); with no arguments shows tappable speed/concurrency buttons |
 | `/rules` | Read-only view of the domain rules |
 | `/update` | Triggers the **pinned updater** only (see §8) |
 | `/claim <code>` | One-time ownership claim (§6) |
@@ -117,7 +118,7 @@ Method commands accept several URLs; links are deduplicated by canonical URL key
 
 **File browser.** `/files` opens an inline-keyboard browser over `/srv/downloads` in the owner private chat only: directories and files are buttons (10 per page, ⬅️/➡️ paging, ⬆️ Up, 🏠 Root), newest job folders first. Tapping a file shows a confirm card (name, size, modified time); **Download** uploads it as a document with a cancel button. The browser is jailed to the downloads root — paths are resolved and symlink escapes, non-regular files, still-downloading partials (`.aria2`/`.part` siblings), and files over `files.max_send_bytes` (default 49,000,000, under the Bot API 50 MB ceiling) are refused. Menu sessions are server-side tokens with a sliding TTL (`files.session_ttl_seconds`); sendability is re-checked at upload time.
 
-**Inline buttons** are used when detection is ambiguous, when a link is a **duplicate**, or when a job is **large** (playlists, big torrents). Job messages also carry action buttons (pause, resume, cancel, retry). **Inline mode** is paused: the code is kept for re-enable, but inline queries are not requested and `supports_inline_queries` is set false at startup because the inline picker interferes with guest replies. **Replies** in the private chat use `@save <method>` (`ytdlp`, `aria2c`, `gdl`, `auto`) and download the links or media in the replied message, including links hidden behind Telegram text-link entities. **Guest mode** is owner-only: in another non-secret chat, reply to a link with `@downloader96bot <method>`; the bot queues it and sends job details to the private bot chat. Guest mode is invoked by the bot username, so `@save` alone cannot summon it outside chats the bot can already see.  
+**Inline buttons** are used when detection is ambiguous, when a link is a **duplicate**, or when a job is **large** (playlists, big torrents). Job messages also carry action buttons (pause, resume, cancel, retry) plus Browse files when the job has a folder. `/queue` and `/status` list jobs with tappable #id buttons, `/limit` and `/cookie pins` have tappable settings/unpin buttons, `/server` is a tappable panel, and `/script` lets you tap a script (and, for `sub.py`, an option) and then just send the URL. **Inline mode** is paused: the code is kept for re-enable, but inline queries are not requested and `supports_inline_queries` is set false at startup because the inline picker interferes with guest replies. **Replies** in the private chat use `@save <method>` (`ytdlp`, `aria2c`, `gdl`, `auto`) and download the links or media in the replied message, including links hidden behind Telegram text-link entities. **Guest mode** is owner-only: in another non-secret chat, reply to a link with `@downloader96bot <method>`; the bot queues it and sends job details to the private bot chat. Guest mode is invoked by the bot username, so `@save` alone cannot summon it outside chats the bot can already see.  
 **Connectivity:** long polling through a **configurable proxy** (`[telegram] proxy`), so it works behind NAT and in restricted networks. The proxy applies to the Telegram connection **only**.
 
 ---
