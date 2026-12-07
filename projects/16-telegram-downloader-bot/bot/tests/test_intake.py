@@ -11,6 +11,7 @@ from dlbot.adapters.base import AdapterError
 from dlbot.adapters.telegram import TelegramAdapter, safe_filename
 import dlbot.bot as bot_module
 from dlbot.bot import COMMAND_MENU, HELP, Bot, extract_message_urls, extract_urls, is_text_document, job_buttons, media_from_message, parse_inline_query, parse_method_tokens, parse_save_tokens
+from dlbot.help_topics import HELP_INDEX, HELP_TOPICS, help_keyboard
 from dlbot.cookiejar import CookieJar, CookieJarError, is_bundle_document, parse_bundle
 from dlbot.config import render_template
 
@@ -23,12 +24,22 @@ class FakeCfg:
 class FakeTG:
     def __init__(self, file_bytes=b""):
         self.sent: list[str] = []
+        self.sent_buttons: list = []
+        self.edits: list = []
+        self.answers: list[str] = []
         self.guest_answers: list[str] = []
         self.file_bytes = file_bytes
 
     async def send(self, cid, text, buttons=None):
         self.sent.append(text)
+        self.sent_buttons.append(buttons)
         return {"message_id": len(self.sent)}
+
+    async def edit(self, cid, mid, text, buttons=None):
+        self.edits.append((cid, mid, text, buttons))
+
+    async def answer(self, cb_id, text=""):
+        self.answers.append(cb_id)
 
     async def get_file_bytes(self, file_id, max_bytes):
         return self.file_bytes
@@ -225,13 +236,53 @@ def test_job_buttons_by_state():
 
 
 def test_help_covers_every_intake_feature():
+    all_help = HELP_INDEX + "\n" + "\n".join(t["body"] for t in HELP_TOPICS.values())
     for phrase in ("several links", "20 MB", ".txt", "Reply:", "Guest:", "Pause", "/cookie list",
                    "/script sub.py <url>", "transcript", "Duplicate links", "Torrents"):
-        assert phrase in HELP
+        assert phrase in all_help
+    assert set(HELP_TOPICS) == {"download", "scripts", "cookies", "torrents", "jobs", "files", "server"}
+    assert all(len(t["body"]) <= 4000 for t in HELP_TOPICS.values())
+    assert len(HELP_INDEX) <= 4000
+    assert all(f"/help {key}" in HELP_INDEX for key in HELP_TOPICS)
+    # Every menu command is named in exactly one topic (help itself in the index).
+    coverage = {c: [k for k, t in HELP_TOPICS.items() if f"/{c}" in t["body"]] for c in
+                ("ytdlp", "aria2c", "gdl", "script", "queue", "status", "cancel", "pause", "resume",
+                 "retry", "logs", "disk", "files", "health", "info", "limit", "rules", "cookie", "update")}
+    assert all(len(v) == 1 for v in coverage.values())
     descriptions = {c["command"]: c["description"] for c in COMMAND_MENU}
-    assert "all download options" in descriptions["help"]
+    assert "[topic]" in descriptions["help"]
     assert "<url>..." in descriptions["ytdlp"]
-    assert "sub.py" in descriptions["script"]
+    assert "drive.py" in descriptions["script"] and "mega.py" in descriptions["script"]
+    assert HELP == HELP_INDEX
+    assert {d for row in help_keyboard() for _, d in row} == {f"h:{k}" for k in HELP_TOPICS}
+
+
+def test_help_index_topic_alias_and_unknown():
+    tg = FakeTG()
+    bot = make_bot(tg)
+    asyncio.run(bot.c_help(1, ""))
+    assert tg.sent[0] == HELP_INDEX
+    assert ("Scripts", "h:scripts") in [b for row in tg.sent_buttons[0] for b in row]
+    asyncio.run(bot.c_help(1, "scripts"))
+    assert "sub.py" in tg.sent[1] and tg.sent_buttons[1] == [[("← All topics", "h:index")]]
+    asyncio.run(bot.c_help(1, "file"))
+    assert "/files" in tg.sent[2]
+    asyncio.run(bot.c_help(1, "bogus"))
+    assert tg.sent[3].startswith("Unknown help topic: bogus")
+    assert HELP_INDEX in tg.sent[3]
+
+
+def test_help_callback_edits_topic_and_back():
+    tg = FakeTG()
+    bot = make_bot(tg)
+    asyncio.run(bot.on_callback({"id": "cb1", "data": "h:jobs",
+                                 "message": {"chat": {"id": 1}, "message_id": 9}}))
+    assert tg.answers == ["cb1"]
+    assert "/queue" in tg.edits[0][2]
+    assert tg.edits[0][3] == [[("← All topics", "h:index")]]
+    asyncio.run(bot.on_callback({"id": "cb2", "data": "h:index",
+                                 "message": {"chat": {"id": 1}, "message_id": 9}}))
+    assert tg.edits[1][2] == HELP_INDEX
 
 
 def test_command_menu_commands_are_dispatched():
