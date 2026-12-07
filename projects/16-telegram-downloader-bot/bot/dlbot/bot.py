@@ -57,6 +57,7 @@ COMMAND_MENU = [
     {"command": "disk", "description": "Free space and largest job directories"},
     {"command": "files", "description": "Browse downloads: /files [job-id]"},
     {"command": "health", "description": "Backend health checks"},
+    {"command": "server", "description": "Server panel: logs, disk, health, info, rules, update"},
     {"command": "info", "description": "Versions and limits"},
     {"command": "limit", "description": "Speed cap / concurrency: /limit [2M|off|jobs N]"},
     {"command": "rules", "description": "Domain rules (read-only)"},
@@ -106,15 +107,18 @@ def template_values(j: Job, **extra: Any) -> dict[str, Any]:
 
 
 def job_buttons(j: Job) -> list[list[tuple[str, str]]] | None:
+    rows: list[list[tuple[str, str]]] = []
     if j.state == "downloading":
-        return [[("Pause", f"j:{j.id}:pause"), ("Cancel", f"j:{j.id}:cancel")]]
-    if j.state == "queued":
-        return [[("Cancel", f"j:{j.id}:cancel")]]
-    if j.state == "paused":
-        return [[("Resume", f"j:{j.id}:resume"), ("Cancel", f"j:{j.id}:cancel")]]
-    if j.state in ("failed", "cancelled"):
-        return [[("Retry", f"j:{j.id}:retry")]]
-    return None
+        rows.append([("Pause", f"j:{j.id}:pause"), ("Cancel", f"j:{j.id}:cancel")])
+    elif j.state == "queued":
+        rows.append([("Cancel", f"j:{j.id}:cancel")])
+    elif j.state == "paused":
+        rows.append([("Resume", f"j:{j.id}:resume"), ("Cancel", f"j:{j.id}:cancel")])
+    elif j.state in ("failed", "cancelled"):
+        rows.append([("Retry", f"j:{j.id}:retry")])
+    if getattr(j, "dirname", None):
+        rows.append([("📂 Browse files", f"b:{j.id}")])
+    return rows or None
 
 
 def normalize_cookie_host(url_or_host: str | None) -> str:
@@ -273,7 +277,7 @@ class Bot:
             "start": self.c_help, "help": self.c_help, "info": self.c_info, "queue": self.c_queue,
             "status": self.c_status, "cancel": self.c_cancel, "pause": self.c_pause, "resume": self.c_resume,
             "retry": self.c_retry, "logs": self.c_logs, "disk": self.c_disk, "files": self.c_files,
-            "health": self.c_health,
+            "health": self.c_health, "server": self.c_server,
             "limit": self.c_limit, "rules": self.c_rules, "cookie": self.c_cookie, "update": self.c_update,
             "ytdlp": self.c_ytdlp, "aria2c": self.c_aria2c, "gdl": self.c_gdl, "script": self.c_script,
         }
@@ -401,6 +405,11 @@ class Bot:
         if urls:
             force, preset, profile = parse_method_tokens(text)
             cap = int(self.cfg.g("limits.max_urls_per_message", 10))
+            pick = self._take_script_pick()
+            if pick:
+                args = " ".join(pick.get("args") or [])
+                await self.c_script(cid, f"{pick['script']} {urls[0]} {args}".strip())
+                urls = urls[1:]
             for url in urls[:cap]:
                 await self.submit(cid, url, force=force, preset=preset, profile=profile)
             if len(urls) > cap:
@@ -694,6 +703,27 @@ class Bot:
             elif cid:
                 await self.tg.send(cid, text, buttons=buttons)
             return
+        if data.startswith("v:"):  # view job detail from /queue or /status
+            await self._on_view_callback(cq, cid, mid)
+            return
+        if data.startswith("q:"):  # /queue cancel-all confirm
+            await self._on_queue_callback(cq, cid, mid)
+            return
+        if data.startswith("l:"):  # /limit speed/concurrency buttons
+            await self._on_limit_callback(cq, cid, mid)
+            return
+        if data.startswith("u:"):  # cookie unpin buttons
+            await self._on_cookie_callback(cq, cid, mid)
+            return
+        if data.startswith("s:"):  # /server panel buttons
+            await self._on_server_callback(cq, cid, mid)
+            return
+        if data.startswith("p:"):  # /script picker buttons
+            await self._on_script_callback(cq, cid, mid)
+            return
+        if data.startswith("b:"):  # browse job files from a job message
+            await self._on_browse_callback(cq, cid, mid)
+            return
         if data.startswith("j:"):  # job action buttons on status messages
             try:
                 _p, jid_s, action = data.split(":", 2)
@@ -766,6 +796,231 @@ class Bot:
             if job:
                 self.db.update(job.id, options={**job.options, "confirmed": True})
                 await self.tg.send(cid, self.sched.resume(job.id))
+
+    # ================================================================ button callbacks (Batch 1+2 UX)
+    def _job_detail_text(self, j: Job) -> str:
+        ev = "\n".join(f"{time.strftime('%H:%M:%S', time.localtime(t))} {k}: {x}"
+                       for t, k, x in self.db.events(j.id, 8))
+        return fmt_job(j, True) + "\n\n" + ev
+
+    async def _on_view_callback(self, cq: dict, cid: int | None, mid: int | None) -> None:
+        await self.tg.answer(cq["id"])
+        try:
+            jid = int(cq["data"].split(":", 1)[1])
+        except (ValueError, IndexError):
+            return
+        j = self.db.get(jid)
+        if not j:
+            await self.tg.answer(cq["id"], "No such job")
+            return
+        if cid and mid:
+            try:
+                await self.tg.edit(cid, mid, self._job_detail_text(j), job_buttons(j))
+            except TelegramError:
+                pass
+
+    def _queue_view(self) -> tuple[str, list]:
+        jobs = self.db.list({"queued", "downloading", "paused", "scanning"}, limit=30)
+        if not jobs:
+            return "Queue is empty.", []
+        text = "\n\n".join(fmt_job(j) for j in jobs)
+        buttons = [[(f"#{j.id}", f"v:{j.id}") for j in jobs[i:i + 5]]
+                   for i in range(0, len(jobs), 5)]
+        buttons.append([("🛑 Cancel all", "q:cancelall")])
+        return text, buttons
+
+    async def _on_queue_callback(self, cq: dict, cid: int | None, mid: int | None) -> None:
+        data = cq["data"]
+        await self.tg.answer(cq["id"])
+        if not cid or not mid:
+            return
+        if data == "q:cancelall":
+            await self.tg.edit(cid, mid, "Cancel all active jobs?",
+                               [[("Yes, cancel all", "q:cancelall:yes"), ("No", "q:cancelall:no")]])
+            return
+        if data == "q:cancelall:yes":
+            ids = [j.id for j in self.db.list({"queued", "downloading", "paused"}, limit=200)]
+            for i in ids:
+                await self.sched.cancel(i)
+            await self.tg.edit(cid, mid, f"Cancelled {len(ids)} job(s)." if ids else "Nothing to cancel.")
+            return
+        if data == "q:cancelall:no":
+            text, buttons = self._queue_view()
+            await self.tg.edit(cid, mid, text, buttons)
+
+    def _limit_text(self) -> str:
+        cap = self.sched.speed_cap()
+        return (f"speed cap: {human_bytes(cap) + '/s' if cap else 'off'} · "
+                f"concurrency: {self.sched.max_jobs()}\nTap to change:")
+
+    def _limit_buttons(self) -> list:
+        return [[("Off", "l:speed:off"), ("500K", "l:speed:500K"), ("2M", "l:speed:2M"), ("5M", "l:speed:5M")],
+                [("Jobs 1", "l:jobs:1"), ("Jobs 2", "l:jobs:2"), ("Jobs 3", "l:jobs:3"), ("Jobs 5", "l:jobs:5")]]
+
+    async def _on_limit_callback(self, cq: dict, cid: int | None, mid: int | None) -> None:
+        await self.tg.answer(cq["id"])
+        parts = cq["data"].split(":")
+        try:
+            if len(parts) == 3 and parts[1] == "speed":
+                cap = parse_rate(parts[2])
+                self.db.meta_set("limit.speed", "off" if cap == 0 else parts[2])
+                await self.sched.apply_speed()
+            elif len(parts) == 3 and parts[1] == "jobs" and parts[2].isdigit() and 1 <= int(parts[2]) <= 10:
+                self.db.meta_set("limit.jobs", parts[2])
+                self.sched.wake.set()
+            else:
+                await self.tg.answer(cq["id"], "Invalid limit")
+                return
+        except ValueError:
+            await self.tg.answer(cq["id"], "Invalid limit")
+            return
+        if cid and mid:
+            try:
+                await self.tg.edit(cid, mid, self._limit_text(), self._limit_buttons())
+            except TelegramError:
+                pass
+
+    def _unpin_by_host(self, host: str) -> int:
+        pins = self._cookie_pins()
+        host = normalize_cookie_host(host)
+        keep = {scope: pin for scope, pin in pins.items()
+                if normalize_cookie_host(str(pin.get("host") or "")) != host}
+        removed = len(pins) - len(keep)
+        self._save_cookie_pins(keep)
+        return removed
+
+    def _cookie_pins_view(self) -> tuple[str, list | None]:
+        pins = self._cookie_pins()
+        if not pins:
+            return "🍪 Cookie pins: none. Use cookie=<redacted>", None
+        lines = ["🍪 Cookie pins"]
+        buttons: list = []
+        for scope in sorted(pins):
+            pin = pins[scope]
+            lines.append(f"• {cookie_scope_label(scope)} → {pin.get('selector')} (saved {pin.get('saved_at') or '?'})")
+            host = pin.get("host") or scope.rsplit(":", 1)[-1]
+            buttons.append([(f"Unpin {cookie_scope_label(scope)[:28]}", f"u:{host}")])
+        buttons.append([("Unpin all", "u:all")])
+        return "\n".join(lines), buttons
+
+    async def _on_cookie_callback(self, cq: dict, cid: int | None, mid: int | None) -> None:
+        data = cq["data"]
+        await self.tg.answer(cq["id"])
+        if not cid or not mid:
+            return
+        if data == "u:all":
+            await self.tg.edit(cid, mid, "Unpin all cookie pins?",
+                               [[("Yes, unpin all", "u:all:yes"), ("Keep pins", "u:all:no")]])
+            return
+        if data == "u:all:yes":
+            removed = len(self._cookie_pins())
+            self._save_cookie_pins({})
+            await self.tg.edit(cid, mid, f"🍪 Cookie pins removed: {removed}")
+            return
+        if data == "u:all:no":
+            text, buttons = self._cookie_pins_view()
+            await self.tg.edit(cid, mid, text, buttons)
+            return
+        host = data[2:]
+        removed = self._unpin_by_host(host)
+        await self.tg.answer(cq["id"], f"Removed {removed} pin(s)" if removed else "No pin for that host")
+        text, buttons = self._cookie_pins_view()
+        await self.tg.edit(cid, mid, text, buttons)
+
+    def _server_buttons(self) -> list:
+        return [[("📋 Logs", "s:logs"), ("💾 Disk", "s:disk")],
+                [("❤️ Health", "s:health"), ("ℹ️ Info", "s:info")],
+                [("📜 Rules", "s:rules"), ("🔄 Update", "s:update")]]
+
+    async def _on_server_callback(self, cq: dict, cid: int | None, mid: int | None) -> None:
+        data = cq["data"]
+        await self.tg.answer(cq["id"])
+        if not cid:
+            return
+        actions = {"logs": self.c_logs, "disk": self.c_disk, "health": self.c_health,
+                   "info": self.c_info, "rules": self.c_rules}
+        if data[2:] in actions:
+            await actions[data[2:]](cid, "")
+            return
+        if not mid:
+            return
+        if data == "s:update":
+            await self.tg.edit(cid, mid, "Run the pinned yt-dlp updater?",
+                               [[("Yes, run update", "s:update:yes"), ("No", "s:panel")]])
+            return
+        if data == "s:update:yes":
+            await self.tg.edit(cid, mid, "🔄 Update requested (pinned updater only)…")
+            await self.c_update(cid, "")
+            await self.tg.edit(cid, mid, "🛠️ Server\nTap a check:", self._server_buttons())
+            return
+        if data == "s:panel":
+            await self.tg.edit(cid, mid, "🛠️ Server\nTap a check:", self._server_buttons())
+
+    def _take_script_pick(self) -> dict | None:
+        if not self.db:
+            return None
+        raw = self.db.meta_get("script_pick")
+        if not raw:
+            return None
+        self.db.meta_set("script_pick", None)  # one-shot: a pick is consumed or expired
+        try:
+            pick = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(pick, dict) or pick.get("expires", 0) < time.time():
+            return None
+        if pick.get("script") not in getattr(self.cfg, "scripts", {}):
+            return None
+        return pick
+
+    async def _on_script_callback(self, cq: dict, cid: int | None, mid: int | None) -> None:
+        data = cq["data"]
+        await self.tg.answer(cq["id"])
+        parts = data.split(":")
+        if len(parts) >= 2 and parts[1] == "cancel":
+            self.db.meta_set("script_pick", None)
+            if cid and mid:
+                await self.tg.edit(cid, mid, "Script picker cancelled.")
+            return
+        name = parts[1] if len(parts) >= 2 else ""
+        if name not in getattr(self.cfg, "scripts", {}):
+            await self.tg.answer(cq["id"], "Unknown script")
+            return
+        if name == "sub.py" and len(parts) == 2:
+            if cid and mid:
+                await self.tg.edit(cid, mid, "sub.py — pick an option, then send the URL:",
+                                   [[("English (default)", "p:sub.py:en"), ("List languages", "p:sub.py:list")],
+                                    [("Last 10 videos", "p:sub.py:last10"), ("Last 100 videos", "p:sub.py:last100")],
+                                    [("Cancel", "p:cancel")]])
+            return
+        args: list[str] = []
+        if len(parts) == 3:
+            opt = parts[2]
+            if opt == "en":
+                args = []
+            elif opt == "list":
+                args = ["list"]
+            elif opt in ("last10", "last100"):
+                args = [opt]
+            else:
+                return
+        self.db.meta_set("script_pick", json.dumps(
+            {"script": name, "args": args, "expires": int(time.time()) + 900}))
+        label = f"{name} {' '.join(args)}".strip()
+        text = f"Send a URL for {label} — I'll run it when you send the link."
+        if cid and mid:
+            await self.tg.edit(cid, mid, text, [[("Cancel", "p:cancel")]])
+        elif cid:
+            await self.tg.send(cid, text)
+
+    async def _on_browse_callback(self, cq: dict, cid: int | None, mid: int | None) -> None:
+        await self.tg.answer(cq["id"])
+        try:
+            jid = int(cq["data"].split(":", 1)[1])
+        except (ValueError, IndexError):
+            return
+        if cid:
+            await self.c_files(cid, str(jid))
 
     # ================================================================ explicit commands
     def _split(self, args: str) -> tuple[str | None, list[str]]:
@@ -922,7 +1177,10 @@ class Bot:
     async def c_script(self, cid: int, args: str) -> None:
         names = sorted(self.cfg.scripts)
         if not args:
-            await self.tg.send(cid, "Registered scripts:\n" + ("\n".join("• " + n for n in names) or "(none; see scripts.toml)"))
+            buttons = [[(n, f"p:{n}")] for n in names]
+            await self.tg.send(cid, "Registered scripts — tap one, then send its URL:\n" +
+                               ("\n".join("• " + n for n in names) or "(none; see scripts.toml)"),
+                               buttons=buttons or None)
             return
         url, rest = self._split(args)
         _preset, profile, cookie = self._tokens(rest)
@@ -1005,23 +1263,22 @@ class Bot:
         await self.tg.send(cid, help_topic_text(key), buttons=help_back_keyboard())
 
     async def c_queue(self, cid: int, _a: str) -> None:
-        jobs = self.db.list({"queued", "downloading", "paused", "scanning"}, limit=30)
-        if not jobs:
-            await self.tg.send(cid, "Queue is empty.")
-            return
-        await self.tg.send(cid, "\n\n".join(fmt_job(j) for j in jobs))
+        text, buttons = self._queue_view()
+        await self.tg.send(cid, text, buttons=buttons or None)
 
     async def c_status(self, cid: int, a: str) -> None:
         if not a.strip().isdigit():
             jobs = self.db.list(limit=8)
-            await self.tg.send(cid, "\n\n".join(fmt_job(j) for j in jobs) or "No jobs yet.")
+            buttons = [[(f"#{j.id}", f"v:{j.id}") for j in jobs[i:i + 4]]
+                       for i in range(0, len(jobs), 4)]
+            await self.tg.send(cid, "\n\n".join(fmt_job(j) for j in jobs) or "No jobs yet.",
+                               buttons=buttons or None)
             return
         j = self.db.get(int(a))
         if not j:
             await self.tg.send(cid, "No such job.")
             return
-        ev = "\n".join(f"{time.strftime('%H:%M:%S', time.localtime(t))} {k}: {x}" for t, k, x in self.db.events(j.id, 8))
-        await self.tg.send(cid, fmt_job(j, True) + "\n\n" + ev, job_buttons(j))
+        await self.tg.send(cid, self._job_detail_text(j), job_buttons(j))
 
     async def _ids(self, cid: int, a: str, verb: str) -> list[int] | None:
         a = a.strip()
@@ -1076,7 +1333,12 @@ class Bot:
         sizes.sort(reverse=True)
         lines = [f"💾 {human_bytes(du.free)} free of {human_bytes(du.total)}  (floor {self.cfg.g('downloads.min_free_gb')} GB)"]
         lines += [f"{human_bytes(s):>9}  {n}" for s, n in sizes[:6]]
-        await self.tg.send(cid, "\n".join(lines))
+        buttons = []
+        for _s, n in sizes[:6]:
+            prefix = n.split("-", 1)[0]
+            if prefix.isdigit() and self.db.get(int(prefix)) is not None:
+                buttons.append([(f"📂 #{prefix}", f"b:{prefix}")])
+        await self.tg.send(cid, "\n".join(lines), buttons=buttons or None)
 
     # ================================================================ /files browser
     def _files_cfg(self) -> tuple[int, int, int]:
@@ -1355,6 +1617,9 @@ class Bot:
         row(age is not None and age < 36, "last backup", f"{age:.0f} h ago" if age is not None else "never")
         await self.tg.send(cid, "\n".join(rows))
 
+    async def c_server(self, cid: int, _a: str) -> None:
+        await self.tg.send(cid, "🛠️ Server\nTap a check:", buttons=self._server_buttons())
+
     async def c_info(self, cid: int, _a: str) -> None:
         env = clean_env(self.cfg)
         rc, out = await capture(["ffmpeg", "-version"], cwd=self.cfg.path("state"), env=env, timeout=8)
@@ -1372,9 +1637,7 @@ class Bot:
         t = a.split()
         try:
             if not t:
-                cap = self.sched.speed_cap()
-                await self.tg.send(cid, f"speed cap: {human_bytes(cap) + '/s' if cap else 'off'} · concurrency: {self.sched.max_jobs()}\n"
-                                        "/limit 2M · /limit off · /limit jobs 2")
+                await self.tg.send(cid, self._limit_text(), buttons=self._limit_buttons())
             elif t[0].lower() == "jobs" and len(t) == 2 and t[1].isdigit() and 1 <= int(t[1]) <= 10:
                 self.db.meta_set("limit.jobs", t[1])
                 self.sched.wake.set()
@@ -1398,15 +1661,8 @@ class Bot:
     async def c_cookie(self, cid: int, a: str) -> None:
         parts = a.split()
         if parts[:1] == ["pins"]:
-            pins = self._cookie_pins()
-            if not pins:
-                await self.tg.send(cid, "🍪 Cookie pins: none. Use cookie=site/profile on a download to pin it for that tool + site.")
-                return
-            lines = ["🍪 Cookie pins"]
-            for scope in sorted(pins):
-                pin = pins[scope]
-                lines.append(f"• {cookie_scope_label(scope)} → {pin.get('selector')} (saved {pin.get('saved_at') or '?'})")
-            await self.tg.send(cid, "\n".join(lines))
+            text, buttons = self._cookie_pins_view()
+            await self.tg.send(cid, text, buttons=buttons)
             return
         if parts[:1] == ["unpin"]:
             if len(parts) != 2:
@@ -1455,8 +1711,8 @@ class Bot:
                 lines.append(f"• {cookie_scope_label(scope)} → {pins[scope].get('selector')}")
         else:
             lines.append("Pins: none")
-        lines.append("Use cookie=site/profile to select and pin a cookie for that tool + site.")
-        await self.tg.send(cid, "\n".join(lines))
+        _text, buttons = self._cookie_pins_view()
+        await self.tg.send(cid, "\n".join(lines), buttons=buttons if pins else None)
 
     async def c_update(self, cid: int, _a: str) -> None:
         req = self.cfg.path("state") / "update.request"

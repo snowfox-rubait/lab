@@ -31,13 +31,13 @@ yt-dlp video jobs also save description + thumbnail, embed English subtitles/thu
         "title": "Scripts",
         "summary": "sub.py, drive.py and mega.py",
         "body": """🧩 Scripts
-/script — list registered scripts
+/script — tap a script, then send its URL
 /script sub.py <url> [list|<lang>|last<n> [lang]] — transcript(s) (default en), language list, or batch zip
 /script drive.py <url> [p=profile] [cookie=<redacted>] — Google Drive file or folder
 /script mega.py <url> — public MEGA file or folder link
 
 sub.py details:
-• No selection means English. /script sub.py <url> list sends back the manual/auto subtitle language codes.
+• Tap sub.py in /script, then pick English, List languages, Last 10 or Last 100 — or type the selection yourself. No selection means English. /script sub.py <url> list sends back the manual/auto subtitle language codes.
 • One language code selects that language, e.g. bn or pt-BR.
 • last<n> downloads subtitles for the latest n videos of a channel or playlist (n = 1..500). Channel handles are normalized to their /videos page.
 • A batch sends back transcripts/batch-index.txt plus transcripts.zip. Script send-back is limited to 20 MB, so a very large batch zip stays on the server.
@@ -51,7 +51,7 @@ sub.py details:
 Send a Cookie Master Bot encrypted .json bundle here to import it.
 /cookie list — show cookie-jar entries and pins
 /cookie pins — show scoped cookie pins
-/cookie unpin <host|all> — clear cookie pins
+/cookie unpin <host|all> — clear cookie pins (or tap Unpin next to a pin)
 cookie=<redacted>
 Every queued download says which cookie it used and how it was selected.""",
     },
@@ -67,21 +67,23 @@ Magnets and .torrent links are accepted, but torrent jobs stay held until the VP
         "body": """📋 Jobs
 /queue · /status [id] · /cancel <id|all>
 /pause <id> · /resume <id> · /retry <id>
-Job messages include Pause, Resume, Cancel and Retry buttons where they apply. You get a message when a job finishes, fails, is quarantined or is cancelled.""",
+/queue and /status list jobs with tappable #id buttons that open the job detail. Job messages include Pause, Resume, Cancel and Retry buttons where they apply, plus Browse files when the job has a folder. /queue also has a Cancel all button with a confirm step. You get a message when a job finishes, fails, is quarantined or is cancelled.""",
     },
     "files": {
         "title": "Files",
         "summary": "Browse downloads and send files back",
         "body": """📂 Files
 /files [job-id] — browse the downloads folder and send a file back here (up to 49 MB). Tap a file to see its details, then Download to confirm.
-This browser is owner-private only. Still-downloading files are refused.""",
+This browser is owner-private only. Still-downloading files are refused. Job details and the disk listing also have Browse files buttons that open that job's folder.""",
     },
     "server": {
         "title": "Server",
         "summary": "Logs, disk, health and limits",
         "body": """🛠️ Server
+/server — panel with Logs, Disk, Health, Info, Rules and Update buttons (Update asks first)
 /logs [id] · /disk · /health · /info
-/limit [2M|off|jobs N] · /rules · /update""",
+/limit [2M|off|jobs N] · /rules · /update
+/limit with no arguments shows tappable speed and concurrency buttons.""",
     },
 }
 

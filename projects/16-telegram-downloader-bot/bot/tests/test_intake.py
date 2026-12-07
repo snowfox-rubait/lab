@@ -233,6 +233,8 @@ def test_job_buttons_by_state():
     assert job_buttons(SimpleNamespace(id=3, state="downloading"))[0][0][1] == "j:3:pause"
     assert job_buttons(SimpleNamespace(id=3, state="failed")) == [[("Retry", "j:3:retry")]]
     assert job_buttons(SimpleNamespace(id=3, state="clean")) is None
+    assert job_buttons(SimpleNamespace(id=3, state="clean", dirname="3-foo")) == [[("📂 Browse files", "b:3")]]
+    assert job_buttons(SimpleNamespace(id=3, state="failed", dirname="3-foo"))[1] == [("📂 Browse files", "b:3")]
 
 
 def test_help_covers_every_intake_feature():
@@ -247,7 +249,7 @@ def test_help_covers_every_intake_feature():
     # Every menu command is named in exactly one topic (help itself in the index).
     coverage = {c: [k for k, t in HELP_TOPICS.items() if f"/{c}" in t["body"]] for c in
                 ("ytdlp", "aria2c", "gdl", "script", "queue", "status", "cancel", "pause", "resume",
-                 "retry", "logs", "disk", "files", "health", "info", "limit", "rules", "cookie", "update")}
+                 "retry", "logs", "disk", "files", "health", "server", "info", "limit", "rules", "cookie", "update")}
     assert all(len(v) == 1 for v in coverage.values())
     descriptions = {c["command"]: c["description"] for c in COMMAND_MENU}
     assert "[topic]" in descriptions["help"]

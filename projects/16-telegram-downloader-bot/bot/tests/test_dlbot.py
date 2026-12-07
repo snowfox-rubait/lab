@@ -394,3 +394,151 @@ def test_scan_symlink_escape_and_bidi_rename(tmp_path, cfg):
     (d2 / "photo\u202egpj.exe").write_bytes(b"x")
     res = scan_job(d2, cfg)
     assert res.renamed == 1 and not any("\u202e" in p.name for p in d2.iterdir())
+
+
+# ------------------------------------------------------------------ inline button UX (Batch 1+2)
+class BtnTG:
+    def __init__(self):
+        self.sent = []    # (cid, text, buttons)
+        self.edits = []   # (cid, mid, text, buttons)
+        self.answers = []  # (cb_id, text)
+
+    async def send(self, cid, text, buttons=None):
+        self.sent.append((cid, text, buttons))
+        return {"message_id": len(self.sent)}
+
+    async def edit(self, cid, mid, text, buttons=None):
+        self.edits.append((cid, mid, text, buttons))
+
+    async def answer(self, cb_id, text=""):
+        self.answers.append((cb_id, text))
+
+    async def delete(self, cid, mid):
+        pass
+
+
+class FakeSched:
+    def __init__(self):
+        self._cap = 0
+        self._jobs = 2
+        self.wake = SimpleNamespace(set=lambda: None)
+
+    def speed_cap(self):
+        return self._cap
+
+    def max_jobs(self):
+        return self._jobs
+
+    async def apply_speed(self):
+        pass
+
+    async def cancel(self, jid):
+        return f"cancelled {jid}"
+
+    async def pause(self, jid):
+        return f"paused {jid}"
+
+    def resume(self, jid):
+        return f"resumed {jid}"
+
+    def retry(self, jid):
+        return f"retried {jid}"
+
+
+def _cb(bot, data, mid=1):
+    return asyncio.run(bot.on_callback({"id": "cb1", "data": data,
+                                        "message": {"chat": {"id": 123}, "message_id": mid}}))
+
+
+def test_queue_buttons_open_job_detail_and_cancel_all_confirm(cfg, db):
+    j1 = db.create_job(url="https://a.com/x", display="a.com/x", adapter="aria2")
+    db.create_job(url="https://a.com/y", display="a.com/y", adapter="aria2")
+    tg = BtnTG()
+    bot = Bot(cfg, db, tg, FakeSched(), {}, object())  # type: ignore[arg-type]
+    asyncio.run(bot.c_queue(123, ""))
+    flat = [b for row in tg.sent[0][2] for b in row]
+    assert (f"#{j1.id}", f"v:{j1.id}") in flat
+    assert ("🛑 Cancel all", "q:cancelall") in flat
+    _cb(bot, f"v:{j1.id}")
+    assert f"#{j1.id}" in tg.edits[0][2]
+    _cb(bot, "q:cancelall")
+    assert tg.edits[1][2] == "Cancel all active jobs?"
+    assert ("Yes, cancel all", "q:cancelall:yes") in tg.edits[1][3][0]
+    _cb(bot, "q:cancelall:no")
+    assert f"#{j1.id}" in tg.edits[2][2]
+
+
+def test_limit_buttons_set_speed_and_jobs(cfg, db):
+    tg = BtnTG()
+    bot = Bot(cfg, db, tg, FakeSched(), {}, object())  # type: ignore[arg-type]
+    asyncio.run(bot.c_limit(123, ""))
+    flat = [b for row in tg.sent[0][2] for b in row]
+    assert ("2M", "l:speed:2M") in flat and ("Jobs 3", "l:jobs:3") in flat
+    _cb(bot, "l:speed:2M")
+    assert db.meta_get("limit.speed") == "2M"
+    assert len(tg.edits) == 1
+    _cb(bot, "l:jobs:3")
+    assert db.meta_get("limit.jobs") == "3"
+
+
+def test_cookie_unpin_button(cfg, db):
+    tg = BtnTG()
+    bot = Bot(cfg, db, tg, FakeSched(), {}, object())  # type: ignore[arg-type]
+    bot._save_cookie_pins({"ytdlp:youtube.com": {"selector": "www.youtube.com/Default",
+                                                 "host": "youtube.com", "saved_at": "2026-12-07"}})
+    asyncio.run(bot.c_cookie(123, "pins"))
+    flat = [b for row in tg.sent[0][2] for b in row]
+    assert ("Unpin yt-dlp · youtube.com", "u:youtube.com") in flat
+    _cb(bot, "u:youtube.com")
+    assert bot._cookie_pins() == {}
+    assert "none" in tg.edits[0][2]
+
+
+def test_server_panel_and_update_confirm(cfg, db):
+    tg = BtnTG()
+    bot = Bot(cfg, db, tg, FakeSched(), {}, object())  # type: ignore[arg-type]
+    asyncio.run(bot.c_server(123, ""))
+    flat = [b for row in tg.sent[0][2] for b in row]
+    assert ("❤️ Health", "s:health") in flat and ("🔄 Update", "s:update") in flat
+    _cb(bot, "s:update")
+    assert tg.edits[0][2] == "Run the pinned yt-dlp updater?"
+    _cb(bot, "s:panel")
+    assert tg.edits[1][2].startswith("🛠️ Server")
+    _cb(bot, "s:logs")
+    assert tg.sent[-1][1] == "Log is empty."
+
+
+def test_script_picker_flow_consumes_next_url(cfg, db, monkeypatch):
+    cfg.scripts = {"sub.py": {"path": "/opt/dlbot/scripts/sub.py", "needs_url": True, "user_args": True},
+                   "drive.py": {"path": "/opt/dlbot/scripts/drive.py", "needs_url": True}}
+    db.meta_set("owner_id", "42")
+    tg = BtnTG()
+    bot = Bot(cfg, db, tg, FakeSched(), {}, object())  # type: ignore[arg-type]
+    asyncio.run(bot.c_script(123, ""))
+    flat = [b for row in tg.sent[0][2] for b in row]
+    assert ("sub.py", "p:sub.py") in flat and ("drive.py", "p:drive.py") in flat
+    _cb(bot, "p:sub.py")
+    assert tg.edits[0][2].startswith("sub.py — pick an option")
+    assert ("Last 100 videos", "p:sub.py:last100") in [b for row in tg.edits[0][3] for b in row]
+    _cb(bot, "p:sub.py:last100")
+    assert "last100" in tg.edits[1][2]
+    seen = []
+
+    async def fake_c_script(cid, args):
+        seen.append(args)
+
+    bot.c_script = fake_c_script  # type: ignore[method-assign]
+    asyncio.run(bot.handle({"message": {"from": {"id": 42}, "chat": {"id": 123, "type": "private"},
+                                     "text": "https://www.youtube.com/watch?v=x", "message_id": 1}}))
+    assert seen == ["sub.py https://www.youtube.com/watch?v=x last100"]
+    assert db.meta_get("script_pick") is None
+
+
+def test_browse_button_opens_job_files(cfg, db, tmp_path):
+    j = db.create_job(url="https://a.com/x", display="a.com/x", adapter="aria2")
+    tg = BtnTG()
+    bot = Bot(cfg, db, tg, FakeSched(), {}, object())  # type: ignore[arg-type]
+    # create the job folder the browser expects: "<id>-<name>"
+    (Path(cfg.path("downloads")) / f"{j.id}-foo").mkdir(exist_ok=True)
+    _cb(bot, f"b:{j.id}")
+    assert tg.sent and "📂" in tg.sent[0][1]
