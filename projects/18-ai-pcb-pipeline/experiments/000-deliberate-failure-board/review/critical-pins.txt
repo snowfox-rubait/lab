@@ -1,0 +1,9 @@
+# Critical pins for EXP-001 (MP2307 buck).
+# One per line; the review record must cover every entry.
+# VIN is a net name (the net on U1.2 IN), not a pin name — the checker
+# matches it against the review record's Net column.
+VIN
+EN
+FB
+SW
+GND
