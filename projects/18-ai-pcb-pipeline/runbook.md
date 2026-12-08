@@ -22,13 +22,30 @@ If any of these is missing, that is a Phase 0 finding to record — do not insta
 
 Before any agent output is trusted:
 
-1. Create the harness in a scratch board repo (not in this project): `kicad-cli` ERC + DRC, ngspice run, BOM check against real part numbers/stock/footprints.
-2. Verify the harness catches a deliberately broken board. The deliberate failures are:
-   - an unconnected power pin — ERC must catch it;
-   - a wrong footprint — DRC/BOM check must catch it;
+1. The harness lives in this project under [`harness/`](harness/):
+   `Makefile` + `scripts/` (`bom_check.py`, `review_check.py`,
+   `spice_check.py`, `summarize.py`). Copy the Makefile and `scripts/`
+   into a board repo (next to the `.kicad_sch` / `.kicad_pcb`) and run
+   `make check`. It runs `kicad-cli` ERC + DRC, ngspice, BOM check
+   against real part numbers/stock/footprints, and validates the
+   datasheet-review record.
+2. Verify the harness catches a deliberately broken board. The fixture
+   is [`experiments/000-deliberate-failure-board/`](experiments/000-deliberate-failure-board/)
+   — a hand-written MP2307 buck with three deliberate failures (see its
+   `EXPECTED.md` for the expected `make check` table and the PC
+   validation procedure):
+   - an unconnected power pin (C3 pin 2, no no-connect marker) — ERC must catch it;
+   - a wrong footprint (C1 on 0201, no BOM exception) — BOM check must catch it;
    - **a plausible pin swap: feedback and enable swapped on the regulator** — ERC/DRC will mostly *not* catch this (the netlist is connected, just wrong). The fresh-session datasheet review (§4) must catch it. If the review misses the swap, the review procedure has failed — that is not a pass.
 3. Record the harness commands and the deliberate-failure result in the experiment log.
 4. Only then run EXP-001.
+
+> **Status:** the harness and fixture are drafted and validated only
+> against a scratch checker here (no KiCad available in the drafting
+> environment). They have **not** yet been run against real KiCad on
+> the PC — see `experiments/000-deliberate-failure-board/EXPECTED.md`.
+> Do not treat a `make check` run as evidence until that validation
+> is done and recorded.
 
 `make check` must fail the run on any ERC error, DRC error, ngspice failure, or BOM mismatch. A warning-only failure mode is not acceptable — the agent will learn to ignore warnings.
 
