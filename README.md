@@ -339,4 +339,12 @@ flowchart TD
 - **Current Live Status:** 🟢 Live & Production Verified (Proxmox LXC 270 at `10.10.10.27` on `vmbr1`; ZIM intake pending)
 - **Covers:** Native `kiwix-serve` under systemd (no Docker-in-LXC), read-only ZIM content under `/srv/kiwix`, Split-Horizon Wildcard TLS via `nginx-safe` (`https://kiwix.snowfox.live`), and declarative Terraform lifecycle (`lxc-kiwix.tf`).
 
+### 18. AI Circuit / PCB Pipeline (`ai-pcb-pipeline`)
+- **Directory:** `projects/18-ai-pcb-pipeline/`
+- **Documentation:** [AI Circuit / PCB Pipeline Architecture](projects/18-ai-pcb-pipeline/README.md)
+- **Runbook:** [AI PCB Pipeline Operations Runbook](projects/18-ai-pcb-pipeline/runbook.md)
+- **Experiments:** [EXP-001: Gordian buck-converter test](projects/18-ai-pcb-pipeline/experiments/001-gordian-buck-test.md) *(PENDING)*
+- **Current Live Status:** 🟡 Draft / Experiment — documentation only. No tools installed, no boards designed, no boards ordered.
+- **Covers:** Workstation toolchain on the OmarchyOS PC (not a Snowfox service — no LXC, no ingress): KiCad 10 hub, Gordian autonomous drafting pinned to commit `fb5364b`, Konnect-EDA interactive refinement (closed source, beta — `mixelpixx/Konnect` is archived), `make check` harness (ERC/DRC, ngspice, datasheet review, BOM check) built before any agent output is trusted, and one repo per board.
+
 

@@ -1,0 +1,23 @@
+# Gordian config — EXAMPLE ONLY. Never commit a filled-in copy.
+#
+# Copy to ~/.config/gordian/config.toml on the workstation and fill in
+# llm.apiKey locally. Gordian reads/writes ~/.config/gordian/config.toml.
+# Pinned Gordian commit for Project 18 (2026-12-08):
+# fb5364ba3b75c1c2fef9000aa0aace42828ff9dd (0 releases; build from source).
+
+[llm]
+# Adapter/model as supported by the pinned Gordian build; see
+# config.example.toml in the Gordian repo for the keys it actually reads.
+adapter = ""
+model = ""
+apiKey = "SET_LOCALLY_NEVER_COMMIT"
+# endpoint = ""   # only if the chosen adapter needs one
+
+[kicad]
+# Optional overrides; Gordian auto-detects the KiCad 10 install otherwise.
+# cliPath = "/usr/bin/kicad-cli"
+
+[agent]
+# Wall-clock budget (seconds) and build ceiling for one agent run.
+budgetSeconds = 600
+maxBuilds = 20
