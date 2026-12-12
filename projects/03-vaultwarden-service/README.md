@@ -42,7 +42,7 @@ Vaultwarden is our self-hosted, Bitwarden-compatible password manager. Because i
        │   }
        │
        ├── location /notifications/hub {
-       │       proxy_pass http://10.20.20.11:3012; # Isolated L2 WebSocket hub
+       │       proxy_pass https://10.20.20.11:8443; # Websockets served by Rocket on main HTTPS port (fixed 2026-12-03; 3012 has no listener)
        │   }
        │
        ├── location / { 
