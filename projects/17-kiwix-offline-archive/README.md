@@ -4,7 +4,7 @@
 > **Hypervisor Bridge:** Safe Internal Zone (`vmbr1`, `10.10.10.0/24`)  
 > **Base OS:** Debian GNU/Linux 13 (Trixie)  
 > **Domain:** `https://kiwix.snowfox.live` (`kiwix.lab`)  
-> **Status:** 🟢 Live (33 ZIM books imported 2026-12-12; iFixit pending disk growth)  
+> **Status:** 🟢 Live (34 ZIM books imported 2026-12-12)  
 > **Infrastructure as Code:** Declarative Terraform (`iac/terraform/proxmox/lxc-kiwix.tf`) + pyinfra task (`iac/tasks/kiwix.py`)
 
 ---
@@ -53,7 +53,7 @@ Kiwix is the homelab's private offline knowledge archive. It serves compressed `
 | **Hostname** | `kiwix` (`kiwix.lab`) |
 | **vCPU** | 1 Core |
 | **RAM** | 512 MiB (Dedicated), 512 MiB (Swap) |
-| **Disk** | 12.0 GiB on `local-lvm` thin pool |
+| **Disk** | 17.0 GiB on `local-lvm` thin pool (grown from 12 GiB on 2026-12-12 for the iFixit ZIM; Terraform `lxc-kiwix.tf` still says 12G — reconcile on next apply) |
 | **Bridge** | `vmbr1` (Safe Internal Zone) |
 | **IP Address** | `10.10.10.27/24` (Gateway: `10.10.10.1` OpenWrt VM) |
 | **DNS Resolvers** | `192.168.1.135` (Pi-hole OOB), `1.1.1.1` |
@@ -84,10 +84,11 @@ Kiwix is the homelab's private offline knowledge archive. It serves compressed `
 
 ## 📦 6. Library Contents (verified 2026-12-12)
 
-ZIM intake completed on 2026-12-12. Rubait's rule: sort every ZIM found on his PC by size, copy smallest-first, keep adding progressively larger files until the next one no longer fits. Duplicates were skipped. Result: **33 books, 7.96 GiB** in `/srv/kiwix/zim`, all registered in `library.xml`, `kiwix.service` active and serving. LXC rootfs after import: 8.7G / 12G used, 2.4G free (79%).
+ZIM intake completed on 2026-12-12. Rubait's rule: sort every ZIM found on his PC by size, copy smallest-first, keep adding progressively larger files until the next one no longer fits. Duplicates were skipped. First pass result: **33 books, 7.96 GiB**; LXC rootfs 8.7G / 12G used, 2.4G free (79%). Later the same day the LXC rootfs was grown 12G → 17G (`pct resize 270 rootfs +5G`, online resize2fs; local-lvm had ~14.2 GiB available, so no downloader files needed moving) and the remaining iFixit ZIM was imported. Final: **34 books, 11.28 GiB** in `/srv/kiwix/zim`, all registered in `library.xml`, `kiwix.service` active and serving. LXC rootfs: 13G / 17G used, 3.8G free (77%); local-lvm 78.46% used, ~11.3 GiB available.
 
 | ZIM file | Size |
 | :--- | ---: |
+| `ifixit_en_all_2025-12.zim` | 3.33 GiB |
 | `docs.python.org_en_all_2026-05.zim` | 2.73 GiB |
 | `futo_wiki_2026-05.zim` | 976.1 MiB |
 | `rossmann_wiki_2026-05.zim` | 851.0 MiB |
@@ -126,7 +127,6 @@ ZIM intake completed on 2026-12-12. Rubait's rule: sort every ZIM found on his P
 
 | File | Size | Location | Why not imported |
 | :--- | ---: | :--- | :--- |
-| `ifixit_en_all_2025-12.zim` | 3.33 GiB | PC `~/Downloads/order/archive@/zims/small ones/` | Next in smallest-first order; did not fit the remaining space. Importing it needs the LXC 270 disk grown first (local-lvm had ~22G free on 2026-12-12). |
 | `v2fly_v2ray_2026-05 (1).zim` | 0.8 MiB | Secondary drive old home `mixan/share/Organized/Archives/` + `mixan/share/Duplicates/` | Exact duplicate of the imported copy. |
 | `grapheneos_wiki_2026-05 (1).zim` | 0.7 MiB | Secondary drive old home (same two folders) | Exact duplicate of the imported copy. |
 | `headscale_docs_2026-05 (1).zim` | 0.6 MiB | Secondary drive old home (same two folders) | Exact duplicate of the imported copy. |
