@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Pi-hole v6 stats summary for n8n dispatcher. Reads app password from
+/etc/n8n/pihole.env in-process; prints one JSON line, never the password/sid."""
+import json, os, urllib.request, urllib.error
+BASE = "http://192.168.1.135"
+def out(obj): print(json.dumps(obj))
+try:
+    pw = None
+    for line in open("/etc/n8n/pihole.env"):
+        if line.startswith("PIHOLE_APP_PASSWORD="):
+            pw = line.split("=", 1)[1].strip()
+    if not pw:
+        out({"ok": False, "error": "no-password-configured"}); raise SystemExit
+    req = urllib.request.Request(BASE + "/api/auth", data=json.dumps({"password": pw}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        sid = json.loads(r.read())["session"]["sid"]
+    def get(path):
+        q = urllib.request.Request(BASE + path, headers={"sid": sid})
+        with urllib.request.urlopen(q, timeout=8) as r:
+            return json.loads(r.read())
+    summary = get("/api/stats/summary")
+    blocking = get("/api/dns/blocking")
+    try:
+        q = urllib.request.Request(BASE + "/api/auth", headers={"sid": sid}, method="DELETE")
+        urllib.request.urlopen(q, timeout=5).read()
+    except Exception:
+        pass
+    queries = summary.get("queries", {})
+    gravity = summary.get("gravity", {})
+    out({"ok": True,
+         "blocking": blocking.get("blocking"),
+         "queries_total": queries.get("total"),
+         "queries_blocked": queries.get("blocked"),
+         "percent_blocked": queries.get("percent_blocked"),
+         "gravity_domains": gravity.get("domains_being_blocked"),
+         "clients_active": summary.get("clients", {}).get("active")})
+except urllib.error.HTTPError as e:
+    out({"ok": False, "error": f"http-{e.code}"})
+except Exception as e:
+    out({"ok": False, "error": type(e).__name__})

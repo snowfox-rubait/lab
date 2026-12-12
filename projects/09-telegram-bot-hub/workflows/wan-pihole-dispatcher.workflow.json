@@ -52,7 +52,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst sd = $getWorkflowStaticData('global');\nsd.state = sd.state || {};\nconst now = Math.floor(Date.now() / 1000);\nconst events = [];\nfunction transition(key, bad, downKind, upKind, source, downText, upText) {\n  const prev = sd.state[key] || { bad: false, lastAlert: 0 };\n  if (bad && (!prev.bad || now - prev.lastAlert > 21600)) {\n    events.push({ json: { source, kind: downKind, text: downText } });\n    prev.lastAlert = now;\n  } else if (!bad && prev.bad) {\n    events.push({ json: { source, kind: upKind, text: upText } });\n  }\n  prev.bad = bad;\n  sd.state[key] = prev;\n}\nlet wanOut = '';\ntry { wanOut = String($('WAN Status').first().json.output || ''); } catch (e) { wanOut = ''; }\nconst wanUp = wanOut.includes('\"up\": true') || /OpenWrt VM WAN \\(VLAN 100\\):\\s+up/.test(wanOut);\nconst hasRoute = wanOut.includes('default via');\ntransition('wan', !(wanUp && hasRoute), 'wan-down', 'wan-recovered', 'wan',\n  'WAN check failed: wan-controller reports no active WAN/default route. ' + wanOut.replace(/\\s+/g, ' ').slice(0, 300),\n  'WAN recovered: wan-controller reports an active WAN and default route.');\nlet digOut = '';\ntry { const d = $('Pi-hole DNS Check').first().json; digOut = String(d.stdout || d.output || ''); } catch (e) { digOut = ''; }\ntransition('pihole', digOut.trim().length === 0, 'pihole-down', 'pihole-recovered', 'pihole',\n  'Pi-hole DNS check failed: dig @192.168.1.135 example.com returned nothing.',\n  'Pi-hole DNS recovered: dig @192.168.1.135 example.com answers again.');\nreturn events;\n"
+        "jsCode": "\nconst sd = $getWorkflowStaticData('global');\nsd.state = sd.state || {};\nconst now = Math.floor(Date.now() / 1000);\nconst events = [];\nfunction transition(key, bad, downKind, upKind, source, downText, upText) {\n  const prev = sd.state[key] || { bad: false, lastAlert: 0 };\n  if (bad && (!prev.bad || now - prev.lastAlert > 21600)) {\n    events.push({ json: { source, kind: downKind, text: downText } });\n    prev.lastAlert = now;\n  } else if (!bad && prev.bad) {\n    events.push({ json: { source, kind: upKind, text: upText } });\n  }\n  prev.bad = bad;\n  sd.state[key] = prev;\n}\nlet wanOut = '';\ntry { wanOut = String($('WAN Status').first().json.output || ''); } catch (e) { wanOut = ''; }\nconst wanUp = wanOut.includes('\"up\": true') || /OpenWrt VM WAN \\(VLAN 100\\):\\s+up/.test(wanOut);\nconst hasRoute = wanOut.includes('default via');\ntransition('wan', !(wanUp && hasRoute), 'wan-down', 'wan-recovered', 'wan',\n  'WAN check failed: wan-controller reports no active WAN/default route. ' + wanOut.replace(/\\s+/g, ' ').slice(0, 300),\n  'WAN recovered: wan-controller reports an active WAN and default route.');\nlet digOut = '';\ntry { const d = $('Pi-hole DNS Check').first().json; digOut = String(d.stdout || d.output || ''); } catch (e) { digOut = ''; }\ntransition('pihole', digOut.trim().length === 0, 'pihole-down', 'pihole-recovered', 'pihole',\n  'Pi-hole DNS check failed: dig @192.168.1.135 example.com returned nothing.',\n  'Pi-hole DNS recovered: dig @192.168.1.135 example.com answers again.');\n\nlet stats = null;\ntry { const s = $('Pi-hole Stats').first().json; stats = JSON.parse(String(s.stdout || s.output || '{}')); } catch (e) { stats = null; }\nif (!stats || stats.ok !== true) {\n  transition('pihole-stats', true, 'pihole-stats-error', 'pihole-recovered', 'pihole',\n    'Pi-hole statistics API check failed (' + ((stats && stats.error) || 'no-output') + '): app-password auth or stats endpoint problem. DNS check is separate.',\n    'Pi-hole statistics API recovered.');\n} else {\n  transition('pihole-stats', false, 'pihole-stats-error', 'pihole-recovered', 'pihole', '',\n    'Pi-hole statistics API recovered: blocking=' + stats.blocking + ', queries=' + stats.queries_total + ', blocked=' + stats.percent_blocked + '%.');\n  transition('pihole-blocking', stats.blocking !== 'enabled', 'pihole-blocking-off', 'pihole-recovered', 'pihole',\n    'Pi-hole blocking is NOT enabled (state: ' + stats.blocking + '). Ads/trackers are passing.',\n    'Pi-hole blocking re-enabled.');\n}\nreturn events;\n"
       },
       "name": "Evaluate Transitions",
       "type": "n8n-nodes-base.code",
@@ -121,6 +121,19 @@
         300
       ],
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "command": "/usr/local/bin/pihole-stats"
+      },
+      "id": "piholeStatsNode1",
+      "name": "Pi-hole Stats",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        700,
+        440
+      ]
     }
   ],
   "connections": {
@@ -150,7 +163,7 @@
       "main": [
         [
           {
-            "node": "Evaluate Transitions",
+            "node": "Pi-hole Stats",
             "type": "main",
             "index": 0
           }
@@ -184,6 +197,17 @@
         [
           {
             "node": "Post to Hub Receiver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pi-hole Stats": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Transitions",
             "type": "main",
             "index": 0
           }
