@@ -74,7 +74,7 @@ flowchart TD
     subgraph ProxmoxHost["3. Proxmox VE Hypervisor - ThinkPad Host (192.168.1.2)"]
         direction TB
 
-        PVE["Proxmox VE 9.2.2 Host<br/>Tailscale Subnet Router (100.127.129.106)<br/>Power-manager: battery protection active; midnight shutdown disabled<br/>WoL Enabled (enp12s0)"]
+        PVE["Proxmox VE 9.2.2 Host<br/>Tailscale Subnet Router (100.127.129.106)<br/>Power-manager: battery shutdown at <=60% discharging; midnight shutdown off<br/>WoL Enabled (enp12s0)"]
 
         PhysicalNIC["Physical GbE NIC: enp12s0"]
         VMbr0["vmbr0 - Physical LAN / OOB Management<br/>192.168.1.0/24"]
@@ -227,7 +227,7 @@ flowchart TD
 ### 0. Proxmox Hypervisor Host Operations
 - **Directory:** `projects/00-proxmox-host/`
 - **Documentation:** [Proxmox Host Operations Runbook](projects/00-proxmox-host/runbook.md)
-- **Covers:** Lid-close sleep masking, power-manager (low-battery protection active; midnight shutdown disabled since 2026-12-05), low-battery protection (<40%), terminal broadcast warnings, and bridge network layouts.
+- **Covers:** Lid-close sleep masking, power-manager (battery shutdown at <=60% discharging; midnight shutdown off, confirmed 2026-12-12), terminal broadcast warnings, and bridge network layouts.
 
 ### 1. Dual OpenWrt Routing & Dynamic Failover
 - **Directory:** `projects/01-dual-openwrt-routing/`
@@ -346,5 +346,6 @@ flowchart TD
 - **Experiments:** [EXP-001: Gordian buck-converter test](projects/18-ai-pcb-pipeline/experiments/001-gordian-buck-test.md) *(PENDING)*
 - **Current Live Status:** 🟡 Draft / Experiment — documentation only. No tools installed, no boards designed, no boards ordered.
 - **Covers:** Workstation toolchain on the OmarchyOS PC (not a Snowfox service — no LXC, no ingress): KiCad 10 hub, Gordian autonomous drafting pinned to commit `fb5364b`, Konnect-EDA interactive refinement (closed source, beta — `mixelpixx/Konnect` is archived), `make check` harness (ERC/DRC, ngspice, datasheet review, BOM check) built before any agent output is trusted, and one repo per board.
+
 
 
