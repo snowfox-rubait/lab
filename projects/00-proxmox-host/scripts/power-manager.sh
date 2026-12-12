@@ -10,15 +10,16 @@ revert_wan_mode() {
 
 # Homelab Power Management & Auto-Wake daemon script
 SHUTDOWN_FLAG="/run/power_manager_shutdown_scheduled"
+MODE="${1:-all}"
 
-# 1. Low Battery Protection (< 40% and Discharging)
+# 1. Low Battery Protection (<= 60% and Discharging)
 BAT_CAP_FILE=/sys/class/power_supply/BAT0/capacity
 BAT_STAT_FILE=/sys/class/power_supply/BAT0/status
 
-if [ -f $BAT_CAP_FILE ] && [ -f $BAT_STAT_FILE ]; then
+if { [ "$MODE" = "battery" ] || [ "$MODE" = "all" ]; } && [ -f $BAT_CAP_FILE ] && [ -f $BAT_STAT_FILE ]; then
     CAP=$(cat $BAT_CAP_FILE)
     STAT=$(cat $BAT_STAT_FILE)
-    if [ "$STAT" = "Discharging" ] && [ "$CAP" -le 50 ]; then
+    if [ "$STAT" = "Discharging" ] && [ "$CAP" -le 60 ]; then
         if [ ! -f "$SHUTDOWN_FLAG" ]; then
             touch "$SHUTDOWN_FLAG"
             wall "CRITICAL POWER WARNING: Battery is at ${CAP}% discharging. Server will shut down in 2 minutes."
@@ -27,6 +28,11 @@ if [ -f $BAT_CAP_FILE ] && [ -f $BAT_STAT_FILE ]; then
         fi
         exit 0
     fi
+fi
+
+if [ "$MODE" = "battery" ]; then
+    rm -f "$SHUTDOWN_FLAG"
+    exit 0
 fi
 
 # 2. Nightly Schedule (Shutdown at 00:00 / 12:00 AM, wake at 07:00 AM)
