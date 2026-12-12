@@ -45,6 +45,19 @@ send_files = ["transcripts/*.txt", "transcripts.zip"]
 EOF
   chown root:dl "$ETC/scripts.toml"; chmod 640 "$ETC/scripts.toml"
 fi
+if ! grep -q '^\[script\."movetopc\.py"\]' "$ETC/scripts.toml"; then
+  cat >> "$ETC/scripts.toml" <<'EOF'
+
+[script."movetopc.py"]
+path = "/opt/dlbot/scripts/movetopc.py"
+needs_url = false
+args = []
+user_args = true
+timeout_minutes = 360
+send_files = ["movetopc-report.txt"]
+EOF
+  chown root:dl "$ETC/scripts.toml"; chmod 640 "$ETC/scripts.toml"
+fi
 for s in drive.py mega.py; do
   if ! grep -q "^\[script\.\"$s\"\]" "$ETC/scripts.toml"; then
     cat >> "$ETC/scripts.toml" <<EOF

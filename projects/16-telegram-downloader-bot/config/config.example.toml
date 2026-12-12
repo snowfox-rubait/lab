@@ -79,3 +79,19 @@ clamav = false
 # Events: failed, quarantined, disk-low, vpn-down. Body is HMAC-SHA256 signed (X-Signature: sha256=...)
 # with DLBOT_HUB_HMAC from secrets.env.
 webhook_url = ""
+
+[movetopc]
+# /movetopc: move clean job folders to the owner's PC by restricted rsync,
+# verify sha256 manifests, then delete the server copies. Empty host disables it.
+# Direct bots->PC LAN SSH is blocked by Wi-Fi AP isolation, so the PC keeps a
+# reverse SSH tunnel into the LXC (deploy/movetopc-tunnel.service) and the bot
+# connects to 127.0.0.1:2222. The PC key must be bound to
+# deploy/movetopc-receiver.sh (df + manifest + rrsync write-only into target);
+# it must never be a general shell key.
+host = ""                  # reverse-tunnel endpoint in the LXC, e.g. "127.0.0.1"
+user = "test"
+port = 2222                # PC-initiated reverse SSH tunnel to PC sshd
+target = "~/Downloads/downloaderBot"
+key_file = "/etc/dlbot/movetopc_ed25519"
+known_hosts = "/etc/dlbot/movetopc_known_hosts"
+margin_gb = 1.0            # PC free space must exceed selected bytes by this

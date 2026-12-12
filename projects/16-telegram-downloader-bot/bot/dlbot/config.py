@@ -70,6 +70,15 @@ DEFAULTS: dict[str, Any] = {
     # max_send_bytes stays under the Bot API 50 MB sendDocument ceiling.
     "files": {"page_size": 10, "max_send_bytes": 49_000_000, "session_ttl_seconds": 3600},
     "torrent": {"enabled": False},
+    # /movetopc: move clean job folders to the owner's PC via restricted rsync.
+    # Empty host = not configured; the script refuses to run until set server-side.
+    "movetopc": {
+        "host": "", "user": "test", "port": 2222,
+        "target": "~/Downloads/downloaderBot",
+        "key_file": "/etc/dlbot/movetopc_ed25519",
+        "known_hosts": "/etc/dlbot/movetopc_known_hosts",
+        "margin_gb": 1.0,
+    },
     "retention": {"failed_partial_days": 3, "job_rows_days": 180, "backups_keep": 14},
     "scan": {"clamav": False, "max_archive_ratio": 200},
     "hub": {"webhook_url": ""},

@@ -56,6 +56,7 @@ COMMAND_MENU = [
     {"command": "logs", "description": "Recent log lines: /logs [id]"},
     {"command": "disk", "description": "Free space and largest job directories"},
     {"command": "files", "description": "Browse downloads: /files [job-id]"},
+    {"command": "movetopc", "description": "Move clean downloads to PC: /movetopc [dry]"},
     {"command": "health", "description": "Backend health checks"},
     {"command": "server", "description": "Server panel: logs, disk, health, info, rules, update"},
     {"command": "info", "description": "Versions and limits"},
@@ -280,6 +281,7 @@ class Bot:
             "health": self.c_health, "server": self.c_server,
             "limit": self.c_limit, "rules": self.c_rules, "cookie": self.c_cookie, "update": self.c_update,
             "ytdlp": self.c_ytdlp, "aria2c": self.c_aria2c, "gdl": self.c_gdl, "script": self.c_script,
+            "movetopc": self.c_movetopc,
         }
 
     # ================================================================ identity / claim
@@ -1277,6 +1279,26 @@ class Bot:
             script_options["script_args"] = script_args
         script_options.update(options)
         await self._enqueue(cid, url or f"script://{name}", "script", None, profile, script_options)
+
+    async def c_movetopc(self, cid: int, args: str) -> None:
+        """One-command migration: enqueue movetopc.py (clean jobs -> PC, verify, delete)."""
+        if "movetopc.py" not in self.cfg.scripts:
+            await self.tg.send(cid, "movetopc.py is not registered on the server yet.")
+            return
+        toks = (args or "").split()
+        script_args: list[str] = []
+        for tok in toks:
+            if tok in ("dry", "check"):
+                script_args.append("dry")
+            elif tok.startswith("only:") and len(tok) <= 80:
+                script_args.append(tok)
+            else:
+                await self.tg.send(cid, "Usage: /movetopc [dry] [only:<job-folder>]")
+                return
+        options: dict[str, Any] = {"script": "movetopc.py", "cookie_source": "none"}
+        if script_args:
+            options["script_args"] = script_args
+        await self._enqueue(cid, "script://movetopc.py", "script", None, None, options)
 
     # ================================================================ management commands
     async def c_help(self, cid: int, a: str) -> None:
