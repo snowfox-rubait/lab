@@ -12,7 +12,7 @@ Safety contract:
   * PC free space must cover the selected bytes plus a configured margin;
   * a destination folder that already exists with different content is a
     collision: that job is skipped, never overwritten and never deleted;
-  * source folders are deleted only after the PC manifest (relative path,
+  * source folders are parked in trash/ only after the PC manifest (relative path,
     size, sha256 for every file) exactly matches the local manifest.
 
 Arguments (validated here, never shell text): ``dry``/``check`` for preflight
@@ -271,14 +271,19 @@ def main(argv: list[str]) -> int:
                     if verified != lines:
                         failures.append(f"#{job_id} {dirname}: verification mismatch after copy; source kept")
                         continue
-                # Verified identical on the PC: only now delete the source folder.
-                if files == 0:
-                    path.rmdir()
-                else:
-                    shutil.rmtree(path)
+                # Verified identical on the PC: mark moved by parking the source
+                # in trash/; only /delete empties trash, nothing is deleted here.
+                trash = downloads_root() / "trash"
+                trash.mkdir(exist_ok=True)
+                dest = trash / dirname
+                n = 2
+                while dest.exists() or dest.is_symlink():
+                    dest = trash / f"{dirname}-{n}"
+                    n += 1
+                shutil.move(str(path), str(dest))
                 moved_jobs += 1
                 moved_bytes += size
-                note(f"Moved #{job_id} {dirname} ({files} files, {human(size)}); source deleted")
+                note(f"Moved #{job_id} {dirname} ({files} files, {human(size)}); source in trash/ (use /delete to empty)")
             except Exception as exc:  # noqa: BLE001 - report per job, keep going
                 failures.append(f"#{job_id} {dirname}: {exc}; source kept")
         note(f"Done: moved {moved_jobs}/{len(planned)} job folders, {human(moved_bytes)}; "

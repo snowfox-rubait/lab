@@ -57,6 +57,7 @@ COMMAND_MENU = [
     {"command": "disk", "description": "Free space and largest job directories"},
     {"command": "files", "description": "Browse downloads: /files [job-id]"},
     {"command": "movetopc", "description": "Move clean downloads to PC: /movetopc [dry]"},
+    {"command": "delete", "description": "Empty trash (moved files only): /delete"},
     {"command": "health", "description": "Backend health checks"},
     {"command": "server", "description": "Server panel: logs, disk, health, info, rules, update"},
     {"command": "info", "description": "Versions and limits"},
@@ -282,6 +283,31 @@ def is_text_document(media: dict[str, Any]) -> bool:
     return (media.get("mime") or "").startswith("text/") or name.endswith((".txt", ".urls", ".list"))
 
 
+def trash_entries(root: Path) -> list[Path]:
+    trash = root / "trash"
+    if trash.is_symlink() or not trash.is_dir():
+        return []
+    return sorted(trash.iterdir(), key=lambda p: p.name)
+
+
+def empty_trash(root: Path) -> tuple[int, int]:
+    """Delete everything inside downloads/trash only. Returns (entries, bytes)."""
+    from .adapters.base import dir_size
+    count = 0
+    total = 0
+    for entry in trash_entries(root):
+        if entry.is_symlink() or entry.is_file():
+            total += entry.lstat().st_size
+            entry.unlink()
+        elif entry.is_dir():
+            total += dir_size(entry)
+            shutil.rmtree(entry)
+        else:
+            continue
+        count += 1
+    return count, total
+
+
 class Bot:
     def __init__(self, cfg: Any, db: DB, tg: Telegram, sched: Scheduler, adapters: dict[str, Adapter], hub: Any):
         self.cfg, self.db, self.tg, self.sched, self.adapters, self.hub = cfg, db, tg, sched, adapters, hub
@@ -299,7 +325,7 @@ class Bot:
             "health": self.c_health, "server": self.c_server,
             "limit": self.c_limit, "rules": self.c_rules, "cookie": self.c_cookie, "update": self.c_update,
             "ytdlp": self.c_ytdlp, "aria2c": self.c_aria2c, "gdl": self.c_gdl, "script": self.c_script,
-            "movetopc": self.c_movetopc,
+            "movetopc": self.c_movetopc, "delete": self.c_delete,
         }
 
     # ================================================================ identity / claim
@@ -848,6 +874,9 @@ class Bot:
             await self._enqueue(cid, p["url"], "ytdlp", p["preset"], p["profile"], {**p["options"], "playlist": choice})
         elif kind == "tgmedia":
             await self._enqueue_telegram(cid, p["media"])
+        elif kind == "delete_trash":
+            count, total = await asyncio.to_thread(empty_trash, self.cfg.path("downloads"))
+            await self.tg.send(cid, f"🗑️ Trash emptied: {count} item(s), {human_bytes(total)} deleted.")
         elif kind == "confirm":
             job = self.db.get(p["job_id"])
             if job:
@@ -1398,6 +1427,27 @@ class Bot:
         logf = self.cfg.path("logs") / "dlbot.log"
         lines = logf.read_text(errors="replace").splitlines()[-25:] if logf.exists() else []
         await self.tg.send(cid, "\n".join(lines) or "Log is empty.")  # redacted again inside tg.send
+
+    async def c_delete(self, cid: int, _a: str) -> None:
+        """Empty downloads/trash only (folders /movetopc verified and parked there)."""
+        from .adapters.base import dir_size
+        root = self.cfg.path("downloads")
+        entries = trash_entries(root)
+        if not entries:
+            await self.tg.send(cid, "🗑️ Trash is empty. Only folders /movetopc already moved to the PC land in trash/.")
+            return
+        lines = []
+        total = 0
+        for entry in entries[:20]:
+            size = entry.lstat().st_size if entry.is_symlink() or entry.is_file() else await asyncio.to_thread(dir_size, entry)
+            total += size
+            lines.append(f"• {entry.name} ({human_bytes(size)})")
+        if len(entries) > 20:
+            lines.append(f"…and {len(entries) - 20} more")
+        tok = self._pend("delete_trash", {})
+        await self.tg.send(cid, "🗑️ Delete everything in trash/? These were already moved to the PC.\n"
+                           + "\n".join(lines),
+                           [[("Delete trash", f"x:{tok}:yes"), ("Cancel", f"x:{tok}:no")]])
 
     async def c_disk(self, cid: int, _a: str) -> None:
         d = self.cfg.path("downloads")
