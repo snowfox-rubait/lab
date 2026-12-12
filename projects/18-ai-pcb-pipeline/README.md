@@ -112,7 +112,14 @@ projects/18-ai-pcb-pipeline/
 ├── config/
 │   ├── gordian-config.example.toml   # Gordian config shape (no secrets)
 │   └── spec-template.md              # per-board spec.md template
+├── harness/                   # Phase 0 `make check` harness (see runbook §2)
+│   ├── Makefile
+│   ├── README.md
+│   ├── bom-exceptions.example.md
+│   ├── review-record.template.md
+│   └── scripts/               # bom/review/spice/summarize checkers
 └── experiments/
+    ├── 000-deliberate-failure-board/ # harness fixture (MP2307 buck, 3 faults)
     └── 001-gordian-buck-test.md      # EXP-001 (PENDING)
 ```
 
