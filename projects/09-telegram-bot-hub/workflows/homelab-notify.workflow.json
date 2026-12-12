@@ -1,0 +1,259 @@
+{
+  "id": "homelabNotify001",
+  "name": "Hub: Homelab Alerts (signed webhook)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "homelab-notify",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "name": "Homelab Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "c4d2a1b0-6e3f-4a5b-8c7d-1e2f3a4b5c6d"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nlet raw = '';\ntry {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  raw = buf.toString('utf8');\n} catch (e) { raw = ''; }\nconst headers = $input.first().json.headers || {};\nreturn [{ json: { raw, sig: String(headers['x-signature'] || '') } }];\n"
+      },
+      "name": "Extract Raw Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.raw }}",
+        "dataPropertyName": "computed",
+        "secret": "__HOMELAB_HMAC__",
+        "encoding": "hex"
+      },
+      "name": "HMAC-SHA256",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst { raw, sig, computed } = $input.first().json;\nconst reject = (reason) => [{ json: { ok: false, reason } }];\nfunction ctEqual(a, b) {\n  if (a.length !== b.length) return false;\n  let d = 0;\n  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  return d === 0;\n}\nif (!raw || raw.length > 8192) return reject('size');\nif (!computed || !ctEqual('sha256=' + String(computed).toLowerCase(), String(sig).toLowerCase())) return reject('signature');\nlet ev;\ntry { ev = JSON.parse(raw); } catch (e) { return reject('json'); }\nconst SOURCES = ['proxmox', 'wan', 'pihole', 'hibp'];\nconst KINDS = ['test','backup-stale','disk-health','storage-high','guest-down','failed-units','wan-down','wan-recovered','pihole-down','pihole-recovered','breach-found','watchdog-error'];\nif (!SOURCES.includes(ev.source)) return reject('source');\nif (!KINDS.includes(ev.kind)) return reject('kind');\nif (typeof ev.ts !== 'number' || Math.abs(Date.now() / 1000 - ev.ts) > 300) return reject('stale');\nreturn [{ json: { ok: true, event: ev } }];\n"
+      },
+      "name": "Verify Signature & Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1a2b3d4-0002-4000-8000-000000000002",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Verified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst e = $input.first().json.event;\nconst icons = { test:'\\u{1F9EA}', 'backup-stale':'\\u{1F4BE}', 'disk-health':'\\u{1F4BF}', 'storage-high':'\\u{1F4E6}', 'guest-down':'\\u{1F6D1}', 'failed-units':'\\u26A0\\uFE0F', 'wan-down':'\\u{1F310}', 'wan-recovered':'\\u2705', 'pihole-down':'\\u{1F573}\\uFE0F', 'pihole-recovered':'\\u2705', 'breach-found':'\\u{1F6A8}', 'watchdog-error':'\\u26A0\\uFE0F' };\nconst clean = (s) => String(s == null ? '' : s).replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, 800);\nreturn [{ json: { message: `${icons[e.kind] || ''} Homelab ${e.source}: ${e.kind}\\n${clean(e.text)}` } }];\n"
+      },
+      "name": "Format Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "__ADMIN_CHAT_ID__",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Send to Admin Chat",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "Hub Alert Bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":false}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Homelab Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Raw Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Raw Body": {
+      "main": [
+        [
+          {
+            "node": "HMAC-SHA256",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HMAC-SHA256": {
+      "main": [
+        [
+          {
+            "node": "Verify Signature & Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Signature & Event": {
+      "main": [
+        [
+          {
+            "node": "Verified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verified?": {
+      "main": [
+        [
+          {
+            "node": "Format Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Message": {
+      "main": [
+        [
+          {
+            "node": "Send to Admin Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Admin Chat": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

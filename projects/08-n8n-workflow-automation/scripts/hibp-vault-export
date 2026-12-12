@@ -1,0 +1,44 @@
+#!/bin/sh
+# hibp-vault-export - Bitwarden CLI sidecar for the n8n HIBP watchdog (Project 08 Phase 5).
+# Outputs a JSON array [{name,username,password,uri}] on stdout, or {"error": "..."}.
+# Credentials (created by rubait, never in git): /etc/n8n/bw.env (0600, owner n8n) with
+#   BW_SERVER=https://vault.snowfox.live
+#   BW_CLIENTID=...        (Vaultwarden API key client id)
+#   BW_CLIENTSECRET=...    (Vaultwarden API key client secret)
+#   BW_PASSWORD=...        (vault master password, used only to unlock locally)
+# Passwords leave this process only into the n8n workflow memory; HIBP sees 5-char
+# SHA-1 prefixes only (k-anonymity). Nothing is logged.
+set -u
+ENV_FILE=/etc/n8n/bw.env
+if [ ! -r "$ENV_FILE" ]; then
+  echo '{"error":"bw credentials not configured (/etc/n8n/bw.env missing)"}'
+  exit 0
+fi
+. "$ENV_FILE"
+export HOME=/var/lib/n8n
+bw config server "${BW_SERVER:-https://vault.snowfox.live}" >/dev/null 2>&1
+if ! bw login --check >/dev/null 2>&1; then
+  BW_CLIENTID="$BW_CLIENTID" BW_CLIENTSECRET="$BW_CLIENTSECRET" bw login --apikey >/dev/null 2>&1 \
+    || { echo '{"error":"bw login failed"}'; exit 0; }
+fi
+BW_SESSION=$(printf '%s' "$BW_PASSWORD" | bw unlock --raw 2>/dev/null) \
+  || { echo '{"error":"bw unlock failed"}'; exit 0; }
+export BW_SESSION
+bw sync >/dev/null 2>&1
+bw list items --raw 2>/dev/null | python3 -c '
+import sys, json
+try:
+    items = json.load(sys.stdin)
+except Exception:
+    print(json.dumps({"error": "bw list items failed"})); raise SystemExit
+out = []
+for it in items:
+    login = it.get("login") or {}
+    if login.get("password"):
+        uris = login.get("uris") or []
+        out.append({"name": it.get("name", ""), "username": login.get("username", ""),
+                    "password": login["password"],
+                    "uri": (uris[0].get("uri", "") if uris else "")})
+print(json.dumps(out))
+'
+bw lock >/dev/null 2>&1 || true
