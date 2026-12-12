@@ -131,26 +131,37 @@ class ScriptAdapter(Adapter):
         env = clean_env(self.cfg)
         env["DLBOT_JOB_DIR"] = str(jobdir)
         env["DLBOT_JOB_ID"] = str(job.id)
+        movetopc = name == "movetopc.py"
         jar = CookieJar(self.cfg)
         cookies: str | None = None
         temporary = False
-        try:
-            cookies, temporary = await jar.cookie_path(job.profile, job.id, selector=(job.options or {}).get("cookie_selector"))
-        except CookieJarError as e:
-            raise AdapterError(f"cookie-jar: {e}") from None
-        if cookies:
-            env["DLBOT_COOKIE_FILE"] = cookies
-        watcher = asyncio.create_task(watch_dir(jobdir, report))
+        if not movetopc:  # movetopc never uses cookies; do not materialize any
+            try:
+                cookies, temporary = await jar.cookie_path(job.profile, job.id, selector=(job.options or {}).get("cookie_selector"))
+            except CookieJarError as e:
+                raise AdapterError(f"cookie-jar: {e}") from None
+            if cookies:
+                env["DLBOT_COOKIE_FILE"] = cookies
+        if movetopc:
+            report(Progress(title="Move clean downloads to PC",
+                            note="Checking PC, copying clean downloads, verifying checksums…"))
+            watcher = None
+        else:
+            watcher = asyncio.create_task(watch_dir(jobdir, report))
         timeout = float(entry.get("timeout_minutes", 60)) * 60
         try:
             rc, tail = await asyncio.wait_for(run_proc(argv, cwd=jobdir, env=env), timeout)
         except asyncio.TimeoutError:
             raise AdapterError(f"script exceeded {int(timeout // 60)} min") from None
         finally:
-            watcher.cancel()
+            if watcher is not None:
+                watcher.cancel()
             jar.cleanup(cookies, temporary)
         if rc != 0:
             msg = redact(tail[-1] if tail else f"script exited with {rc}")[:300]
             raise AdapterError(msg, retryable=any(k in msg.lower() for k in (
                 "429", "too many requests", "timed out", "timeout", "connection reset", "temporary failure")))
-        report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))
+        if movetopc:
+            report(Progress(note="Move to PC finished; report sent to chat"))
+        else:
+            report(Progress(done=await asyncio.to_thread(dir_size, jobdir)))

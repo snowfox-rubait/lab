@@ -78,7 +78,25 @@ def fmt_eta(s: int | None) -> str:
     return f"{s // 3600}h{s % 3600 // 60:02d}m" if s >= 3600 else f"{s // 60}m{s % 60:02d}s"
 
 
+def is_movetopc_job(j: Job) -> bool:
+    return j.adapter == "script" and str((j.options or {}).get("script", "")) == "movetopc.py"
+
+
 def fmt_job(j: Job, detail: bool = False) -> str:
+    if is_movetopc_job(j):
+        dry = "dry" in ((j.options or {}).get("script_args") or [])
+        parts = [f"{ICON.get(j.state, '•')} #{j.id} 📦 Move to PC" + (" (dry run)" if dry else "")]
+        if j.state == "downloading":
+            parts.append("Checking PC, copying clean downloads, verifying checksums…")
+        elif j.state == "queued":
+            parts.append("Clean downloads → ~/Downloads/downloaderBot")
+        elif j.note:
+            parts.append(j.note)
+        if j.error and j.state in ("failed", "queued"):
+            parts.append(f"error: {j.error}")
+        if detail:
+            parts.append(f"state: {j.state} · attempts: {j.attempts} · dir: {j.dirname or '-'}")
+        return "\n".join(parts)
     name = j.title or j.url_display
     head = f"{ICON.get(j.state, '•')} #{j.id} [{NAMES.get(j.adapter, j.adapter)}] {name[:70]}"
     parts = [head]
@@ -505,14 +523,23 @@ class Bot:
 
     async def _enqueue(self, cid: int, url: str, adapter: str, preset: str | None, profile: str | None, options: dict) -> Job:
         options = dict(options)
-        if adapter in ("ytdlp", "gallerydl", "aria2", "script"):
+        movetopc = adapter == "script" and options.get("script") == "movetopc.py"
+        if adapter in ("ytdlp", "gallerydl", "aria2", "script") and not movetopc:
             options["cookie_report"] = self._cookie_report(adapter, profile, options, url)
-        display = "script:" + options["script"] if adapter == "script" and url.startswith("script://") else redact_url(url)
+        if movetopc:
+            options.pop("cookie_report", None)
+            options.pop("cookie_source", None)
+            display = "Move clean downloads to PC" + (" (dry run)" if "dry" in (options.get("script_args") or []) else "")
+        else:
+            display = "script:" + options["script"] if adapter == "script" and url.startswith("script://") else redact_url(url)
         job = self.db.create_job(url=url, display=display, adapter=adapter, preset=preset, profile=profile,
                                  options=options, chat_id=cid)
         self._remember_cookie_pin(adapter, url, options)
-        text = render_template(str(self.cfg.g("messages.queued", "📥 #{id} queued · {adapter}\n{title}")),
-                               template_values(job, title=display), "📥 #{id} queued · {adapter}\n{title}")
+        if movetopc:
+            text = f"📦 #{job.id} queued · Move to PC\nClean downloads → ~/Downloads/downloaderBot"
+        else:
+            text = render_template(str(self.cfg.g("messages.queued", "📥 #{id} queued · {adapter}\n{title}")),
+                                   template_values(job, title=display), "📥 #{id} queued · {adapter}\n{title}")
         if options.get("cookie_report"):
             text += "\n" + str(options["cookie_report"])
         sent = await self.tg.send(cid, text, job_buttons(job))
@@ -1295,7 +1322,7 @@ class Bot:
             else:
                 await self.tg.send(cid, "Usage: /movetopc [dry] [only:<job-folder>]")
                 return
-        options: dict[str, Any] = {"script": "movetopc.py", "cookie_source": "none"}
+        options: dict[str, Any] = {"script": "movetopc.py"}
         if script_args:
             options["script_args"] = script_args
         await self._enqueue(cid, "script://movetopc.py", "script", None, None, options)
@@ -1808,7 +1835,8 @@ class Bot:
                 if resolved.stat().st_size > limit:
                     await self.tg.send(cid, f"📄 #{job.id} file saved on the server, but it is too large to send back.")
                     continue
-                caption = f"📦 #{job.id} transcripts" if resolved.suffix.lower() == ".zip" else f"📄 #{job.id} transcript"
+                caption = (f"📦 #{job.id} Move to PC report" if resolved.name == "movetopc-report.txt" else
+                           f"📦 #{job.id} transcripts" if resolved.suffix.lower() == ".zip" else f"📄 #{job.id} transcript")
                 await self.tg.send_document(cid, resolved, caption=caption)
                 sent += 1
 

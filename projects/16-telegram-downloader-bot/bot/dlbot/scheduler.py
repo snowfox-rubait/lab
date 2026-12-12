@@ -300,8 +300,12 @@ class Scheduler:
             if res.verdict == "clean":
                 self.db.update(jid, size_done=res.size, size_total=res.size, speed=0, eta=None)
                 self.db.set_state(jid, "clean", note=f"{res.files} file(s)")
-                text = self._render(job, "finished", "✅ #{id} done: {title}\n{files} file(s), {size}\n📁 {dir}",
-                                    files=res.files, size=human_bytes(res.size))
+                if job.adapter == "script" and str((job.options or {}).get("script", "")) == "movetopc.py":
+                    dry = "dry" in ((job.options or {}).get("script_args") or [])
+                    text = f"✅ #{jid} Move to PC {'dry run ' if dry else ''}done\nReport sent below."
+                else:
+                    text = self._render(job, "finished", "✅ #{id} done: {title}\n{files} file(s), {size}\n📁 {dir}",
+                                        files=res.files, size=human_bytes(res.size))
                 if res.notes:
                     text += "\nℹ️ " + "; ".join(res.notes[:3])
                 await self._safe(self.notify.finished(self.db.get(jid), text, True))  # type: ignore[arg-type]

@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 from cryptography.fernet import Fernet
 
-from dlbot.bot import Bot, COMMAND_MENU
+from types import SimpleNamespace
+
+from dlbot.bot import Bot, COMMAND_MENU, fmt_job
 from dlbot.config import Config, DEFAULTS
 from dlbot.db import DB, Crypto
 
@@ -60,7 +62,7 @@ def test_movetopc_command_enqueues_script(cfg, db, monkeypatch):
     monkeypatch.setattr(bot, "_enqueue", fake_enqueue)
     asyncio.run(bot.c_movetopc(123, "dry"))
     assert seen == {"cid": 123, "url": "script://movetopc.py", "adapter": "script",
-                    "options": {"script": "movetopc.py", "cookie_source": "none", "script_args": ["dry"]}}
+                    "options": {"script": "movetopc.py", "script_args": ["dry"]}}
 
 
 def test_parse_args():
@@ -104,3 +106,15 @@ def test_clean_job_dirs_only_selects_clean(tmp_path, monkeypatch):
     monkeypatch.delenv("DLBOT_JOB_ID", raising=False)
     assert [(i, d) for i, d, _p in movetopc.clean_job_dirs(None)] == [(1, "1-clean")]
     assert movetopc.clean_job_dirs("2-quarantined") == []
+
+
+def test_movetopc_job_ui_has_no_cookie_or_speed():
+    job = SimpleNamespace(id=7, adapter="script", state="downloading", title=None,
+                          url_display="script:movetopc.py", size_done=123, size_total=None,
+                          speed=999.0, eta=5, note=None, error=None, attempts=1,
+                          dirname="7-script-movetopc-py",
+                          options={"script": "movetopc.py", "cookie_report": "🍪 Cookie: none"})
+    text = fmt_job(job, detail=True)
+    assert "Move to PC" in text
+    assert "Cookie" not in text
+    assert "/s" not in text and "ETA" not in text
