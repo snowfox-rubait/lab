@@ -46,7 +46,7 @@ resource "proxmox_virtual_environment_container" "kiwix" {
 
   disk {
     datastore_id = "local-lvm"
-    size         = 12
+    size         = 17 # grown from 12 on 2026-12-12 for iFixit ZIM import (pct resize 270 rootfs +5G)
   }
 
   network_interface {
@@ -73,3 +73,4 @@ resource "proxmox_virtual_environment_container" "kiwix" {
     ]
   }
 }
+
