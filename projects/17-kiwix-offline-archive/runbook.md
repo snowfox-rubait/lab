@@ -42,8 +42,8 @@ pct exec 270 -- chmod 0640 /srv/kiwix/zim/<file>.zim
 3. Add the book to the library:
 
 ```bash
-pct exec 270 -- kiwix-manage /srv/kiwix/library.xml add /srv/kiwix/zim/<file>.zim
-pct exec 270 -- kiwix-manage /srv/kiwix/library.xml show
+pct exec 270 -- /usr/local/bin/kiwix-manage /srv/kiwix/library.xml add /srv/kiwix/zim/<file>.zim
+pct exec 270 -- /usr/local/bin/kiwix-manage /srv/kiwix/library.xml show
 ```
 
 4. Restart and verify:
@@ -62,7 +62,7 @@ pct exec 270 -- curl -fsS http://127.0.0.1:8080/ >/dev/null && echo ok
 1. Inspect the library and note the book ID/path:
 
 ```bash
-pct exec 270 -- kiwix-manage /srv/kiwix/library.xml show
+pct exec 270 -- /usr/local/bin/kiwix-manage /srv/kiwix/library.xml show
 ```
 
 2. Remove the book entry with `kiwix-manage` using the ID shown by `show`, then restart `kiwix.service`.
@@ -115,4 +115,5 @@ ZIM files are large and usually re-downloadable, but user-supplied ZIMs should b
 - **`kiwix.snowfox.live` does not resolve:** check Pi-hole `/etc/dnsmasq.d/05-custom-snowfox.conf`, physical OpenWrt `dhcp.@dnsmasq[0].address`, and OpenWrt VM `dhcp.@dnsmasq[0].address` for `/kiwix.snowfox.live/10.10.10.10`.
 - **TLS works but backend is 502:** check `pct exec 270 -- systemctl status kiwix.service` and `pct exec 270 -- curl -v http://127.0.0.1:8080/`.
 - **Book missing after copy:** confirm the file is in `/srv/kiwix/zim`, readable by group `kiwix`, added to `library.xml`, and the service was restarted after the library change.
-- **Service fails after library edit:** run `kiwix-manage /srv/kiwix/library.xml show`; fix or restore `library.xml` before restarting repeatedly.
+- **Service fails after library edit:** run `/usr/local/bin/kiwix-manage /srv/kiwix/library.xml show` (full path; not on the default `pct exec` PATH); fix or restore `library.xml` before restarting repeatedly.
+
