@@ -95,14 +95,16 @@ def clean_job_dirs(only: str | None) -> list[tuple[int, str, Path]]:
     con = sqlite3.connect(f"file:{db_path()}?mode=ro", uri=True, timeout=10)
     try:
         rows = con.execute(
-            "SELECT id, dirname FROM jobs WHERE state='clean' AND dirname IS NOT NULL ORDER BY id"
+            "SELECT id, dirname, adapter, options FROM jobs WHERE state='clean' AND dirname IS NOT NULL ORDER BY id"
         ).fetchall()
     finally:
         con.close()
     out: list[tuple[int, str, Path]] = []
-    for job_id, dirname in rows:
+    for job_id, dirname, adapter, options in rows:
         if str(job_id) == current:
             continue
+        if adapter == "script" and '"movetopc.py"' in (options or ""):
+            continue  # previous movetopc report folders are not downloads
         if only and dirname != only:
             continue
         if not dirname or "/" in dirname or dirname.startswith(".") or not DIRNAME_RE.match(dirname):
@@ -206,6 +208,28 @@ def main(argv: list[str]) -> int:
         return 1
 
     try:
+        jobs = clean_job_dirs(only)
+        planned: list[tuple[int, str, Path, list[str], int, int]] = []
+        failures: list[str] = []
+        already_moved = 0
+        total_bytes = 0
+        total_files = 0
+        for job_id, dirname, path in jobs:
+            lines, files, size, problem = manifest(path)
+            if problem == "missing on server":
+                already_moved += 1  # clean DB row whose folder was already moved/deleted
+                continue
+            if problem:
+                failures.append(f"#{job_id} {dirname}: skipped ({problem})")
+                continue
+            planned.append((job_id, dirname, path, lines, files, size))
+            total_bytes += size
+            total_files += files
+        if already_moved:
+            note(f"{already_moved} clean job folder(s) already moved (missing on server); skipped.")
+        if not planned and not failures:
+            note("Nothing to move.")
+            return 0
         if not cfg["host"]:
             raise RuntimeError("movetopc is not configured: set [movetopc] host in /etc/dlbot/config.toml")
         if not Path(str(cfg["key_file"])).exists():
@@ -214,19 +238,6 @@ def main(argv: list[str]) -> int:
             raise RuntimeError(f"movetopc known_hosts missing: {cfg['known_hosts']}")
         if shutil.which("rsync") is None or shutil.which("ssh") is None:
             raise RuntimeError("rsync/ssh client missing on the downloader server")
-
-        jobs = clean_job_dirs(only)
-        planned: list[tuple[int, str, Path, list[str], int, int]] = []
-        total_bytes = 0
-        total_files = 0
-        for job_id, dirname, path in jobs:
-            lines, files, size, problem = manifest(path)
-            if problem:
-                failures.append(f"#{job_id} {dirname}: skipped ({problem})")
-                continue
-            planned.append((job_id, dirname, path, lines, files, size))
-            total_bytes += size
-            total_files += files
 
         free = remote_df(cfg)
         margin = int(float(cfg["margin_gb"]) * 1024**3)
@@ -276,9 +287,9 @@ def main(argv: list[str]) -> int:
             note(f"⚠️ {failure}")
         return 1 if failures else 0
     except Exception as exc:  # noqa: BLE001
-        note(f"movetopc failed: {exc}")
         for failure in failures:
             note(f"⚠️ {failure}")
+        note(f"movetopc failed: {exc}")  # last line: bot uses it as the error
         return 1
     finally:
         job_dir = os.environ.get("DLBOT_JOB_DIR")
