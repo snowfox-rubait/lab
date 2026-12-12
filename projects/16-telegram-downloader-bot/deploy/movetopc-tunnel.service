@@ -1,0 +1,17 @@
+# Install on the owner's PC as ~/.config/systemd/user/movetopc-tunnel.service
+# then: systemctl --user daemon-reload && systemctl --user enable --now movetopc-tunnel
+# Wi-Fi AP isolation blocks direct bots->PC LAN SSH, so the PC dials out to the
+# downloader LXC (admin pinhole lan->bots) and reverse-forwards its sshd to
+# 127.0.0.1:2222 inside the LXC. The tunnel key on the LXC must be restricted
+# to port-forwarding with permitlisten="127.0.0.1:2222" and no shell.
+[Unit]
+Description=Reverse SSH tunnel for downloader bot /movetopc
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh -NT -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes -i %h/.ssh/movetopc_tunnel_ed25519 -R 127.0.0.1:2222:127.0.0.1:22 dl@10.60.60.10
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

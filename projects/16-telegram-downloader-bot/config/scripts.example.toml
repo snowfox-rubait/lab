@@ -28,3 +28,11 @@ path = "/opt/dlbot/scripts/mega.py"
 needs_url = true
 args = []
 timeout_minutes = 180
+
+[script."movetopc.py"]
+path = "/opt/dlbot/scripts/movetopc.py"
+needs_url = false
+args = []
+user_args = true  # chat may add: dry | only:<job-folder>
+timeout_minutes = 360
+send_files = ["movetopc-report.txt"]

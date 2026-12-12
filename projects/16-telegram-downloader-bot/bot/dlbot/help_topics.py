@@ -29,12 +29,13 @@ yt-dlp video jobs also save description + thumbnail, embed English subtitles/thu
     },
     "scripts": {
         "title": "Scripts",
-        "summary": "sub.py, drive.py and mega.py",
+        "summary": "sub.py, drive.py, mega.py and movetopc.py",
         "body": """🧩 Scripts
 /script — tap a script, then send its URL
 /script sub.py <url> [list|<lang>|last<n> [lang]] — transcript(s) (default en), language list, or batch zip
 /script drive.py <url> [p=profile] [cookie=<redacted>] — Google Drive file or folder
 /script mega.py <url> — public MEGA file or folder link
+/script movetopc.py [dry] — same as /movetopc (see /help files)
 
 sub.py details:
 • Tap sub.py in /script, then pick English, List languages, Last 10 or Last 100 — or type the selection yourself. No selection means English. /script sub.py <url> list sends back the manual/auto subtitle language codes.
@@ -71,10 +72,11 @@ Magnets and .torrent links are accepted, but torrent jobs stay held until the VP
     },
     "files": {
         "title": "Files",
-        "summary": "Browse downloads and send files back",
+        "summary": "Browse downloads, send files back, move to PC",
         "body": """📂 Files
 /files [job-id] — browse the downloads folder and send a file back here (up to 49 MB). Tap a file to see its details, then Download to confirm.
-This browser is owner-private only. Still-downloading files are refused. Job details and the disk listing also have Browse files buttons that open that job's folder.""",
+This browser is owner-private only. Still-downloading files are refused. Job details and the disk listing also have Browse files buttons that open that job's folder.
+/movetopc — move clean (finished) job folders to the PC (~/Downloads/downloaderBot) by restricted rsync, verify checksums, then delete the server copies. /movetopc dry only reports PC free space and what would move. Active, paused, scanning and quarantined jobs are never moved.""",
     },
     "server": {
         "title": "Server",
