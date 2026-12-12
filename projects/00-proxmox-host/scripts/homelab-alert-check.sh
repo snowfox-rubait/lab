@@ -4,6 +4,12 @@
 # Secret: HOMELAB_HMAC in /etc/homelab-alert.env (0600, root). Never commit the secret.
 # Dedupe state: /var/lib/homelab-alert/state (issue-key -> last-sent epoch).
 set -u
+# Cron's default PATH (/usr/bin:/bin) excludes /usr/sbin, where qm/pct/pvesm/
+# smartctl live; without this every guest check failed as "not found" and was
+# reported as guest-down (false alerts 2026-12-12/13). Set PATH explicitly so
+# the script does not depend on the caller's environment.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 ENV_FILE=/etc/homelab-alert.env
 STATE_DIR=/var/lib/homelab-alert
 STATE_FILE=$STATE_DIR/state
@@ -43,18 +49,34 @@ fi
 failed=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
 [ -n "$(echo "$failed" | tr -d ' ')" ] && alert failed-units 21600 failed-units "Failed systemd units on Proxmox host: $failed"
 
-# Critical guests running
+# Critical guests running. Distinguish "guest confirmed not running"
+# (status: stopped/paused/...) from "status check itself failed" (command
+# missing, config unreadable, pmxcfs error): the latter must not be reported
+# as guest-down. Sets globals DOWN and ERR (space-separated guest labels).
 check_guests() {
-  d=""
-  qm status 100 2>/dev/null | grep -q running || d="$d VM100"
+  DOWN=""; ERR=""
+  out=$(qm status 100 2>&1)
+  case "$out" in
+    "status: running") ;;
+    "status: "*) DOWN="$DOWN VM100" ;;
+    *) ERR="$ERR VM100" ;;
+  esac
   for id in 200 201 202 205 210 220 240 245 255 270; do
-    pct status "$id" 2>/dev/null | grep -q running || d="$d LXC$id"
+    out=$(pct status "$id" 2>&1)
+    case "$out" in
+      "status: running") ;;
+      "status: "*) DOWN="$DOWN LXC$id" ;;
+      *) ERR="$ERR LXC$id" ;;
+    esac
   done
-  echo "$d"
 }
-down=$(check_guests)
-if [ -n "$down" ]; then sleep 10; down=$(check_guests); fi
-[ -n "$down" ] && alert guest-down 21600 guest-down "Critical guests not running:$down"
+check_guests
+if [ -n "$DOWN$ERR" ]; then sleep 10; check_guests; fi
+[ -n "$DOWN" ] && alert guest-down 21600 guest-down "Critical guests not running:$DOWN"
+# Reuse the guest-down kind (n8n receiver allowlist) with a separate dedupe
+# key and explicit wording, so a broken check is visible but not mistaken
+# for confirmed-down guests.
+[ -n "$ERR" ] && alert guest-check-failed 21600 guest-down "Guest status CHECK FAILED (guests not confirmed down, check qm/pct on host):$ERR"
 
 # local-lvm usage
 usage=$(pvesm status 2>/dev/null | awk '$1=="local-lvm"{gsub(/%/,"",$7); print int($7)}')
