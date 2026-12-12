@@ -76,7 +76,8 @@ Magnets and .torrent links are accepted, but torrent jobs stay held until the VP
         "body": """📂 Files
 /files [job-id] — browse the downloads folder and send a file back here (up to 49 MB). Tap a file to see its details, then Download to confirm.
 This browser is owner-private only. Still-downloading files are refused. Job details and the disk listing also have Browse files buttons that open that job's folder.
-/movetopc — move clean (finished) job folders to the PC (~/Downloads/downloaderBot) by restricted rsync, verify checksums, then delete the server copies. /movetopc dry only reports PC free space and what would move. Active, paused, scanning and quarantined jobs are never moved.""",
+/movetopc — move clean (finished) job folders to the PC (~/Downloads/downloaderBot) by restricted rsync, verify checksums, then park the server copies in trash/. /movetopc dry only reports PC free space and what would move. Active, paused, scanning and quarantined jobs are never moved.
+/delete — permanently empty trash/ (only folders /movetopc already moved land there), after a confirm card.""",
     },
     "server": {
         "title": "Server",

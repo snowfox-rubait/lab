@@ -12,7 +12,7 @@ from cryptography.fernet import Fernet
 
 from types import SimpleNamespace
 
-from dlbot.bot import Bot, COMMAND_MENU, fmt_job
+from dlbot.bot import Bot, COMMAND_MENU, empty_trash, fmt_job, trash_entries
 from dlbot.config import Config, DEFAULTS
 from dlbot.db import DB, Crypto
 
@@ -95,10 +95,10 @@ def test_clean_job_dirs_only_selects_clean(tmp_path, monkeypatch):
         (downloads / name).mkdir()
     dbfile = tmp_path / "jobs.db"
     con = sqlite3.connect(dbfile)
-    con.execute("CREATE TABLE jobs (id INTEGER, state TEXT, dirname TEXT)")
-    con.executemany("INSERT INTO jobs VALUES (?, ?, ?)",
-                    [(1, "clean", "1-clean"), (2, "quarantined", "2-quarantined"),
-                     (3, "downloading", "3-downloading"), (4, "clean", "../escape")])
+    con.execute("CREATE TABLE jobs (id INTEGER, state TEXT, dirname TEXT, adapter TEXT, options TEXT)")
+    con.executemany("INSERT INTO jobs VALUES (?, ?, ?, ?, ?)",
+                    [(1, "clean", "1-clean", "ytdlp", "{}"), (2, "quarantined", "2-quarantined", "ytdlp", "{}"),
+                     (3, "downloading", "3-downloading", "ytdlp", "{}"), (4, "clean", "../escape", "ytdlp", "{}")])
     con.commit()
     con.close()
     monkeypatch.setenv("DLBOT_DOWNLOADS", str(downloads))
@@ -118,3 +118,20 @@ def test_movetopc_job_ui_has_no_cookie_or_speed():
     assert "Move to PC" in text
     assert "Cookie" not in text
     assert "/s" not in text and "ETA" not in text
+
+
+def test_delete_only_empties_trash(tmp_path):
+    keep = tmp_path / "5-job"; keep.mkdir(); (keep / "a.bin").write_bytes(b"keep")
+    trash = tmp_path / "trash"; (trash / "1-job").mkdir(parents=True)
+    (trash / "1-job" / "b.bin").write_bytes(b"12345")
+    (trash / "loose.txt").write_bytes(b"xy")
+    assert [p.name for p in trash_entries(tmp_path)] == ["1-job", "loose.txt"]
+    count, total = empty_trash(tmp_path)
+    assert count == 2 and total == 7
+    assert (keep / "a.bin").exists() and trash_entries(tmp_path) == []
+
+
+def test_delete_in_command_menu_and_dispatch(cfg, db):
+    assert "delete" in {c["command"] for c in COMMAND_MENU}
+    bot = Bot.__new__(Bot)
+    assert callable(getattr(bot, "c_delete"))
