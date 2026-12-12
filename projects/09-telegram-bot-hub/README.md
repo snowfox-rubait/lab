@@ -76,6 +76,13 @@ X-Signature: sha256=<hex HMAC-SHA256 of the raw request body, key = DLBOT_HUB_HM
 - **Never** add a Telegram Trigger node or call `setWebhook`/`getUpdates` with the downloader bot's token; `dlbot` long-polls it.
 - **Rotating the secret:** change `DLBOT_HUB_HMAC` in `secrets.env` **and** the Crypto node, then restart `dlbot`.
 
+### 📡 Homelab Alert Receiver & Dispatchers (Phase 6, 2026-12-12)
+
+- **Receiver:** [`workflows/homelab-notify.workflow.json`](workflows/homelab-notify.workflow.json), "Hub: Homelab Alerts (signed webhook)", ID `homelabNotify001`, `POST https://n8n.snowfox.live/webhook/homelab-notify`. Same contract shape as the downloader receiver: `X-Signature: sha256=<HMAC-SHA256 of raw body>`, body `{"source":"proxmox|wan|pihole|hibp","kind":"<allowlisted>","text":"...","ts":<epoch>}`, ±300 s freshness, 401 with no detail on any failed check, plain-text Telegram delivery via the existing "Hub Alert Bot" credential. Placeholders in repo: `__HOMELAB_HMAC__`, `__ADMIN_CHAT_ID__`, `__TELEGRAM_CRED_ID__` (injected on-host at import, never committed; same plaintext-in-workflow-row deviation as Phase 2).
+- **Secret:** generated on the Proxmox host, lives only in `/etc/homelab-alert.env` (0600 root) and the workflow Crypto nodes. Rotate by changing both and restarting n8n.
+- **Dispatchers:** Proxmox host cron `homelab-alert-check.sh` (Project 00 scripts, every 15 min, deduped state in `/var/lib/homelab-alert/`, delivery recorded only on HTTP 200); n8n [`workflows/wan-pihole-dispatcher.workflow.json`](workflows/wan-pihole-dispatcher.workflow.json) (ID `wanPiholeDisp001`, every 5 min, WAN status + Pi-hole DNS check, alert on transition to bad, recovery notice, 6 h reminder while bad); Project 08 HIBP watchdog (`breach-found`).
+- **Verified 2026-12-12:** existing workflows exported to `/root/workflows-backup-20261212.json` on the host before changes; forged events → 401 on both receivers; labelled TEST alerts delivered (execution records `success`); dispatcher scheduled executions succeed with no alert while healthy. A natural alert is still unobserved — do not fake one.
+
 ### 🌐 Network Zoning Principles for Bots:
 * **Server-Hosted Bots (`vmbr6` - `10.60.60.0/24`):** Local daemons running on Proxmox (like the downloader bot or central dispatcher) reside in the isolated **Management Bots Zone**. Default firewall policy drops all traffic toward internal safe zones, allowing only outbound HTTPS NAT egress and audited firewall pinholes.
 * **Workstation-Originated Alerts (`vmbr0`):** The Arch notification bot runs directly on the user's primary workstation OS (`rubait`). It triggers outbound curl/API calls upon specific desktop or package events; it does not require a separate Proxmox container.
@@ -140,3 +147,4 @@ When a breach is detected by Project 08, Project 09 formats and dispatches the i
 - [x] **Phase 2: Alert Dispatch Webhook:** Create standardized HTTP REST webhook (`POST /api/notify`) in n8n for lightweight curl notifications from any homelab script. *(The downloader bot's HMAC-signed sender is already live; see [Downloader Bot Alert Contract](#-downloader-bot-alert-contract). Only the n8n receiver is missing.)* **Receiver built and verified 2026-12-02** (see [Phase 2 Receiver Workflow](#-phase-2-receiver-workflow-downloader-alerts)); the downloader bot's `webhook_url` was enabled the same day and a real-sender test event was delivered.
 - [ ] **Phase 3: Interactive Command Callbacks:** Implement Telegram interactive callback handlers for homelab state queries (`/pve status`, `/pihole stats`, `/breach status`).
 - [ ] **Phase 4: Multi-Channel Escalation:** Add fallback alerting channels (e.g., Pushover or Gotify) in case Telegram API is unreachable or rate-limited.
+

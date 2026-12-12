@@ -1,0 +1,202 @@
+{
+  "id": "wanPiholeDisp001",
+  "name": "Dispatcher: WAN + Pi-hole Health",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://192.168.1.130/api/status",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "name": "WAN Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "command": "dig @192.168.1.135 example.com +short +time=3 +tries=1 | head -n 1"
+      },
+      "name": "Pi-hole DNS Check",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        480,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst sd = $getWorkflowStaticData('global');\nsd.state = sd.state || {};\nconst now = Math.floor(Date.now() / 1000);\nconst events = [];\nfunction transition(key, bad, downKind, upKind, source, downText, upText) {\n  const prev = sd.state[key] || { bad: false, lastAlert: 0 };\n  if (bad && (!prev.bad || now - prev.lastAlert > 21600)) {\n    events.push({ json: { source, kind: downKind, text: downText } });\n    prev.lastAlert = now;\n  } else if (!bad && prev.bad) {\n    events.push({ json: { source, kind: upKind, text: upText } });\n  }\n  prev.bad = bad;\n  sd.state[key] = prev;\n}\nlet wanOut = '';\ntry { wanOut = String($('WAN Status').first().json.output || ''); } catch (e) { wanOut = ''; }\nconst wanUp = wanOut.includes('\"up\": true') || /OpenWrt VM WAN \\(VLAN 100\\):\\s+up/.test(wanOut);\nconst hasRoute = wanOut.includes('default via');\ntransition('wan', !(wanUp && hasRoute), 'wan-down', 'wan-recovered', 'wan',\n  'WAN check failed: wan-controller reports no active WAN/default route. ' + wanOut.replace(/\\s+/g, ' ').slice(0, 300),\n  'WAN recovered: wan-controller reports an active WAN and default route.');\nlet digOut = '';\ntry { const d = $('Pi-hole DNS Check').first().json; digOut = String(d.stdout || d.output || ''); } catch (e) { digOut = ''; }\ntransition('pihole', digOut.trim().length === 0, 'pihole-down', 'pihole-recovered', 'pihole',\n  'Pi-hole DNS check failed: dig @192.168.1.135 example.com returned nothing.',\n  'Pi-hole DNS recovered: dig @192.168.1.135 example.com answers again.');\nreturn events;\n"
+      },
+      "name": "Evaluate Transitions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst e = $input.item.json;\nreturn { json: { raw: JSON.stringify({ source: e.source, kind: e.kind, text: e.text, ts: Math.floor(Date.now() / 1000) }) } };\n"
+      },
+      "name": "Build Event Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.raw }}",
+        "dataPropertyName": "computed",
+        "secret": "__HOMELAB_HMAC__",
+        "encoding": "hex"
+      },
+      "name": "Sign Event",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/homelab-notify",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Signature",
+              "value": "={{ 'sha256=' + $json.computed }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Post to Hub Receiver",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "WAN Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAN Status": {
+      "main": [
+        [
+          {
+            "node": "Pi-hole DNS Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pi-hole DNS Check": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Transitions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Transitions": {
+      "main": [
+        [
+          {
+            "node": "Build Event Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Event Body": {
+      "main": [
+        [
+          {
+            "node": "Sign Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Event": {
+      "main": [
+        [
+          {
+            "node": "Post to Hub Receiver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

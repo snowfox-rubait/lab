@@ -1,0 +1,272 @@
+{
+  "id": "hibpWatchdog0001",
+  "name": "Watchdog: Vaultwarden HIBP (pending bw credentials)",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [{ json: { name: 'TEST synthetic item', username: 'test@example.invalid', password: 'password', uri: 'https://example.invalid/', test: true } }];\n"
+      },
+      "name": "Synthetic Test Item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 3 * * *"
+            }
+          ]
+        }
+      },
+      "name": "Daily 03:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "command": "/usr/local/bin/hibp-vault-export"
+      },
+      "name": "bw Vault Export",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        240,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst first = $input.first().json;\nconst stdout = String(first.stdout || '');\nlet data;\ntry { data = JSON.parse(stdout); } catch (e) {\n  return [{ json: { source: 'hibp', kind: 'watchdog-error', password: '', text: 'bw sidecar returned unparseable output; check /usr/local/bin/hibp-vault-export and /etc/n8n/bw.env on LXC 240.' } }];\n}\nif (!Array.isArray(data)) {\n  return [{ json: { source: 'hibp', kind: 'watchdog-error', password: '', text: 'bw sidecar not ready: ' + String(data.error || 'unknown') + ' (see Project 08 Phase 5 activation steps).' } }];\n}\nreturn data.filter(i => i && i.password).map(i => ({ json: { name: i.name || '', username: i.username || '', password: i.password, uri: i.uri || '', test: !!i.test } }));\n"
+      },
+      "name": "Parse Vault Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hash",
+        "type": "SHA1",
+        "value": "={{ $json.password }}",
+        "dataPropertyName": "sha1",
+        "encoding": "hex",
+        "binaryData": false
+      },
+      "name": "SHA1 Password",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all().map(i => i.json);\nif (items.length && items[0].kind === 'watchdog-error') return items.map(json => ({ json }));\nconst byPrefix = {};\nfor (const it of items) {\n  const sha1 = String(it.sha1 || '').toUpperCase();\n  if (sha1.length !== 40) continue;\n  it._prefix = sha1.slice(0, 5); it._suffix = sha1.slice(5);\n  (byPrefix[it._prefix] = byPrefix[it._prefix] || []).push(it);\n}\nconst events = [];\nfor (const prefix of Object.keys(byPrefix)) {\n  const res = await this.helpers.httpRequest({ method: 'GET', url: 'https://api.pwnedpasswords.com/range/' + prefix, headers: { 'Add-Padding': 'true' }, returnFullResponse: false });\n  const body = typeof res === 'string' ? res : String(res.body || '');\n  const counts = {};\n  for (const line of body.split('\\n')) {\n    const [suffix, count] = line.trim().split(':');\n    if (suffix) counts[suffix] = Number(count || 0);\n  }\n  for (const it of byPrefix[prefix]) {\n    const count = counts[it._suffix] || 0;\n    if (count > 0) {\n      let changeUrl = '';\n      try { changeUrl = new URL(it.uri).origin + '/.well-known/change-password'; } catch (e) { changeUrl = ''; }\n      events.push({ json: { source: 'hibp', kind: 'breach-found',\n        text: `${it.test ? 'TEST ' : ''}Password for \"${it.name}\" (${it.username}) appears ${count} times in HIBP breaches. Rotate it at the provider${changeUrl ? ': ' + changeUrl : ''} then update Vaultwarden. No password or hash was sent to HIBP (k-anonymity range query only).` } });\n    }\n  }\n}\nreturn events;\n"
+      },
+      "name": "HIBP Range Match",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst e = $input.item.json;\nreturn { json: { raw: JSON.stringify({ source: e.source, kind: e.kind, text: e.text, ts: Math.floor(Date.now() / 1000) }) } };\n"
+      },
+      "name": "Build Event Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.raw }}",
+        "dataPropertyName": "computed",
+        "secret": "__HOMELAB_HMAC__",
+        "encoding": "hex"
+      },
+      "name": "Sign Event",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/homelab-notify",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Signature",
+              "value": "={{ 'sha256=' + $json.computed }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Post to Hub Receiver",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Daily 03:30": {
+      "main": [
+        [
+          {
+            "node": "bw Vault Export",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "bw Vault Export": {
+      "main": [
+        [
+          {
+            "node": "Parse Vault Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vault Items": {
+      "main": [
+        [
+          {
+            "node": "SHA1 Password",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Synthetic Test Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic Test Item": {
+      "main": [
+        [
+          {
+            "node": "SHA1 Password",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SHA1 Password": {
+      "main": [
+        [
+          {
+            "node": "HIBP Range Match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HIBP Range Match": {
+      "main": [
+        [
+          {
+            "node": "Build Event Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Event Body": {
+      "main": [
+        [
+          {
+            "node": "Sign Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Event": {
+      "main": [
+        [
+          {
+            "node": "Post to Hub Receiver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
