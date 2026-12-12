@@ -23,24 +23,30 @@ If any of these is missing, that is a Phase 0 finding to record — do not insta
 Before any agent output is trusted:
 
 1. Create the harness in a scratch board repo (not in this project): `kicad-cli` ERC + DRC, ngspice run, BOM check against real part numbers/stock/footprints.
-2. Verify the harness catches a deliberately broken board (e.g. an unconnected power pin, a wrong footprint). A harness that passes everything is untested.
+2. Verify the harness catches a deliberately broken board. The deliberate failures are:
+   - an unconnected power pin — ERC must catch it;
+   - a wrong footprint — DRC/BOM check must catch it;
+   - **a plausible pin swap: feedback and enable swapped on the regulator** — ERC/DRC will mostly *not* catch this (the netlist is connected, just wrong). The fresh-session datasheet review (§4) must catch it. If the review misses the swap, the review procedure has failed — that is not a pass.
 3. Record the harness commands and the deliberate-failure result in the experiment log.
 4. Only then run EXP-001.
 
 `make check` must fail the run on any ERC error, DRC error, ngspice failure, or BOM mismatch. A warning-only failure mode is not acceptable — the agent will learn to ignore warnings.
 
+Every check in the harness reports one status: **PASS**, **FAIL**, or **N/A**. N/A is allowed only with a written justification in the experiment log. A missing SPICE model is N/A, not a failure: Gordian outputs a KiCad schematic, not a SPICE testbench, and many buck-controller ICs have no ngspice model. In that case the log must declare `ngspice: N/A` with the reason (e.g. "no ngspice model for `<part>`") and state what was not simulated. An unjustified N/A fails the run exactly like a FAIL — otherwise the harness either can never pass, or ends up skipping the check without anyone noticing.
+
 ---
 
 ## 3. EXP-001 — Gordian buck test
 
-1. Build Gordian from source at the pinned commit (`fb5364ba3b75c1c2fef9000aa0aace42828ff9dd` — see README §2). Record the exact commit and the Konnect version in the experiment log.
-2. Copy [`config/gordian-config.example.toml`](config/gordian-config.example.toml) to `~/.config/gordian/config.toml` and fill in the LLM model/key locally. Never commit the filled-in file.
-3. Run, from a scratch board directory:
+1. Complete §11 (sandboxing + router-jar verification) before the first Gordian run. A board repo for the test gets its gitleaks hook (§12) before its first commit.
+2. Build Gordian from source at the pinned commit (`fb5364ba3b75c1c2fef9000aa0aace42828ff9dd` — see README §2). Record the exact commit and the Konnect version in the experiment log.
+3. Copy [`config/gordian-config.example.toml`](config/gordian-config.example.toml) to `~/.config/gordian/config.toml` and fill in the LLM model/key locally. Never commit the filled-in file.
+4. Run, from a scratch board directory:
    ```bash
    gordian agent --project ./buck-test "a 3.3V buck converter from 12V, 2A"
    ```
-4. Open the result in KiCad. Review against datasheets (§4), run `make check`, record every failure the harness catches and every failure it misses.
-5. Pass criteria: ERC/DRC clean **and** fresh-session datasheet review clean **and** BOM check clean.
+5. Open the result in KiCad. Review against datasheets (§4), run `make check`, record every failure the harness catches and every failure it misses.
+6. Pass criteria: ERC/DRC clean **and** fresh-session datasheet review clean (every pin cited to a datasheet page) **and** BOM check clean **and** every `make check` item PASS or N/A with a written justification.
 
 ---
 
@@ -48,8 +54,10 @@ Before any agent output is trusted:
 
 1. Start a fresh Claude session with no design context.
 2. Give it only the netlist/schematic and the datasheets for every IC.
-3. Ask it to verify every IC pin against its datasheet: pin number, pin name, electrical type, required passives, absolute maximums.
-4. Any mismatch is a design failure, even if ERC/DRC passed. Record mismatches in the experiment log; do not let the same session that designed the board review it.
+3. Ask it to verify every IC pin against its datasheet: pin number, pin name, electrical type, required passives, absolute maximums. **Every pin verified must cite the datasheet page it was checked against.** The review is still an LLM: a citation is what makes its claims checkable.
+4. The review session must read the supplied PDFs. If a pin or requirement is not in the supplied datasheet, it must say so — it must not answer from memory. A claim with no source in the supplied files is an unverified claim, not a pass.
+5. Personally spot-check the critical pins on EXP-001: VIN, EN, FB, SW, GND. The human spot-check is part of the pass criteria, not optional.
+6. Any mismatch is a design failure, even if ERC/DRC passed. Record mismatches in the experiment log; do not let the same session that designed the board review it.
 
 ---
 
@@ -99,3 +107,28 @@ Every board starts from [`config/spec-template.md`](config/spec-template.md): re
 
 - There is nothing deployed to roll back: this project installs no service. Rollback is per-board-repo: `git revert` the bad agent commit in that board's repo.
 - If a Gordian or Konnect upgrade changes behaviour mid-board, pin back to the recorded version/commit from the experiment log and note the change.
+
+---
+
+## 11. Sandboxing Gordian
+
+Gordian is built from a repo with 2 stars and no releases, and it runs a vendored prebuilt binary (`vendor/freerouting.jar`) under an agent that executes tools. It does not run unsandboxed on the workstation.
+
+1. **Verify the router jar before the first run.** Read `vendor/freerouting.version` from the pinned checkout (not from `main` — the version may differ), download the official Freerouting jar of that same version from the Freerouting releases, and compare SHA-256 hashes:
+   ```bash
+   sha256sum vendor/freerouting.jar
+   sha256sum /path/to/official-freerouting-<version>.jar
+   ```
+   The hashes must match. Record the version and both hashes in the experiment log. A mismatch means stop — do not run Gordian.
+2. **Sandbox the run.** Use bubblewrap, firejail, or Podman: only the project directory is writable, the rest of the home directory is not visible or is read-only, and network is limited to the LLM endpoint as far as the chosen tool allows. Record the exact tool and command in the experiment log.
+3. **If full egress restriction is not achievable** with the chosen tool, record that as a limitation in the log — do not silently run unsandboxed. The sandbox may be tightened later; the log must say what the actual exposure was.
+4. Gordian still needs its config (`~/.config/gordian/config.toml`, which holds the LLM API key). Give the sandbox read access to that one file, nothing else under `~/.config`.
+
+## 12. Secrets scan
+
+The lab repo is public, and so is every board repo. "Never commit the filled-in config" cannot depend on remembering.
+
+1. Install gitleaks on the workstation.
+2. Before the first commit in every board repo, add a pre-commit hook that runs `gitleaks protect --staged`. A commit containing a secret must fail at the hook, not after pushing.
+3. Record in the experiment log that the hook is installed for that board repo. A board repo without the hook does not get its first commit.
+4. If gitleaks flags something, treat it as a real secret until proven otherwise: rotate it, remove it from history if it was ever committed, and record the incident in the log.

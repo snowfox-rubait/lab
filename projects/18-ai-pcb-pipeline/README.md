@@ -65,6 +65,7 @@ Describe a circuit, have an AI plan it, design it, test it, and output files rea
 - Hallucinated pinouts (main cause of dead boards).
 - Wrong or unassemblable footprints (e.g. 0201 instead of 0805).
 - Mistakes DRC can't see: button on the wrong pin, LED that can never turn on, open power pin, antenna over copper.
+- **Plausible pin swaps, e.g. feedback and enable swapped on the regulator.** ERC/DRC cannot see this at all — the netlist is connected, just wrong. Only the datasheet review can catch it, which is why the deliberate-failure test (§5) includes one.
 - Weak on high-speed, RF, EMC, thermal, current-heavy layouts.
 - A passing DRC does **not** mean the board works.
 
@@ -76,7 +77,7 @@ This project is **conditional accept** as an experiment. It is promoted to a tru
 
 **Phase 0 (first, before trusting any agent):** build the `make check` harness. No Gordian run counts until the harness itself is verified to catch a deliberately broken board.
 
-**EXP-001 — Gordian buck test:** `3.3V buck from 12V, 2A`. Pass = ERC/DRC clean **and** fresh-session datasheet review clean **and** BOM check clean. See [`experiments/001-gordian-buck-test.md`](experiments/001-gordian-buck-test.md).
+**EXP-001 — Gordian buck test:** `3.3V buck from 12V, 2A`. Pass = ERC/DRC clean **and** fresh-session datasheet review clean (every pin cited to a datasheet page) **and** BOM check clean **and** every `make check` item reported as PASS or as N/A with a written justification in the log. A missing ngspice model is N/A, not a failure and not a silent skip: the log must declare it and state what was not simulated. See [`experiments/001-gordian-buck-test.md`](experiments/001-gordian-buck-test.md).
 
 **First real project (only after EXP-001 passes):** something simple — ESP32 + USB-C power + one sensor. Wire in Wokwi (with netlist-generated `diagram.json`) once an MCU board is in play.
 
@@ -95,8 +96,10 @@ This project is **conditional accept** as an experiment. It is promoted to a tru
 - Gordian's LLM API key lives in `~/.config/gordian/config.toml` on the workstation. **Never commit it.** See [`config/gordian-config.example.toml`](config/gordian-config.example.toml) for the shape; copy it, fill in the key locally, keep it out of git.
 - Wokwi CLI needs an API token; same rule — local config only, never in a board repo.
 - Gordian has no releases: it is built from source at the pinned commit above. Record the commit in every experiment log; a rebuild at a different commit is a different tool and invalidates comparisons.
-- Konnect is a closed-source binary: record the installed version in every experiment log, and keep the KiCAD MCP Server fallback (§3) in mind.
+- **Gordian is sandboxed; its vendored router is verified.** Before the first run, read `vendor/freerouting.version` from the pinned checkout, download the official Freerouting jar of that same version, and compare SHA-256 hashes. A mismatch means stop — do not run. Run Gordian under bubblewrap, firejail, or Podman with only the project directory writable and network limited to the LLM endpoint as far as the chosen tool allows; record the exact tool and command in the experiment log. If full egress restriction is not achievable with the chosen tool, record that as a limitation — do not silently run unsandboxed. Full procedure in [`runbook.md`](runbook.md#11-sandboxing-gordian).
+- **Konnect is a closed binary running inside KiCad with access to your project files.** §6 above records its version for reproducibility; that is not trust. Treat it as untrusted code with file access: keep board work in its own directory, keep secrets out of the project tree, and prefer the open-source KiCAD MCP Server fallback (§3) if the closed binary ever becomes a problem.
 - No board repo, spec, or experiment log may contain credentials, tokens, or API keys.
+- **Secrets scanning backs up that rule.** This repo is public, and so is every board repo. Every board repo gets a gitleaks pre-commit hook (`gitleaks protect --staged`) before its first commit, so "never commit the filled-in config" does not depend on remembering. Procedure in [`runbook.md`](runbook.md#12-secrets-scan).
 
 ---
 
