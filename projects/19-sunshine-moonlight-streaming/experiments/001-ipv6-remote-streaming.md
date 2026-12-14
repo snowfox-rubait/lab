@@ -117,26 +117,36 @@ replacement.
    Moonlight entry deleted phone-side, IPv6 host re-added. Redo cycles
    (17:48, 17:50, 17:50 +06) reproduced the loop, including with the
    `-0` instance left serving instead of swapping back to the service.
-10. Root cause found in the log ~17:55 +06:
+10. Symptom isolated in the log ~17:55 +06:
     `SSL Verification error :: Client certificate identity is not
-    enabled` immediately after each pairing. Inference: the `-0`
-    instance loads its trusted-client list only at startup, so it
-    rejects the cert it just paired over HTTPS; Moonlight marks the
-    host unpaired and issues another PIN. Every `-0` cycle therefore
-    loops, and swapping back to the service mid-handshake did not make
-    Moonlight register the pairing either.
+    enabled` immediately after each pairing. Initial inference (later
+    superseded, step 14): the `-0` instance loads its trusted-client
+    list only at startup and rejects the cert it just paired.
 11. Service restored with all pairings loaded. Correct next method,
     proposed 17:56 +06: split-screen web-UI PIN entry — phone
     Tailscale on, Moonlight + browser (`https://100.116.246.13:47990`)
     in split-screen so Moonlight is never backgrounded, normal
     `sunshine.service` running throughout, no instance swaps.
-12. **Experiment closed ~18:03 +06:** owner abandoned the IPv6 test and
-    kept Tailscale as the remote path; split-screen pairing was not
-    attempted. Cleanup/final state: paired-device duplicates deduped
-    back to the 1 original local/Tailscale pairing, `sunshine.service`
-    restored and verified answering on Tailscale
-    `100.116.246.13:47989`. IPv6 ufw rules and router pinhole remain in
-    place (not torn down); web UI 47990 was never WAN-open.
+12. **IPv6 A/B closed ~18:03 +06:** owner abandoned the IPv6 test and
+    kept Tailscale as the remote path. IPv6 ufw rules and router
+    pinhole remain in place (not torn down); web UI 47990 was never
+    WAN-open.
+13. Collateral damage: the Tailscale entry then failed too — all
+    Moonlight entries merge into one `snowfox` host/pairing state.
+    Stale-session error 409 "A pairing session with this uniqueid
+    already exists" was cleared by restarting `sunshine.service`.
+    Split-screen web-UI PIN entry was attempted: web UI reported
+    Success, pairing saved server-side, Moonlight still 401'd. This
+    disproved the trust-list-reload-only explanation.
+14. **Final root cause ~18:12 +06:** this Sunshine build
+    (2026.914.233613, Omarchy) accepts a client certificate only when
+    **exactly one** enabled `root.named_devices` record matches it.
+    Duplicate entries with the same cert fail verification; every
+    re-pair appended another duplicate, poisoning the next attempt.
+15. **Fix and success:** stop service, dedupe `named_devices` by cert
+    to exactly 1, start service, tap host — no PIN needed. Owner
+    paired/streamed successfully ~18:16 +06 over Tailscale. Moonlight
+    Android keyboard: three-finger tap.
 
 ## Results so far
 
@@ -145,13 +155,14 @@ replacement.
 | External `serverinfo` over IPv6 | HTTP 200, verified |
 | Router pinhole suffix match | Live in nft, counters increment |
 | Phone-network IPv6 | Verified (Moonlight reached GUA) |
-| Moonlight IPv6 host pairing | **Never registered client-side** — `-0` cycles loop (see steps 8-10); split-screen web-UI method proposed but not attempted |
+| Moonlight pairing | Loop root-caused to duplicate paired records (exact-one rule, step 14); dedupe to 1 fixed it, streamed successfully ~18:16 +06 over Tailscale. IPv6 entry itself not retested after the fix |
 | IPv6 stream latency/jitter vs Tailscale 128 ms baseline | **Never measured** — test abandoned 2026-12-14, Tailscale kept |
 
 ## Open items / next steps
 
-- [ ] If retried: pair via split-screen web-UI entry (runbook §5),
-      stream, and record the A/B result here before claiming anything.
+- [ ] If IPv6 retried: confirm exactly one enabled paired record per
+      cert first, then stream and record the A/B result here before
+      claiming anything.
 - [ ] If kept: DDNS/AAAA for prefix rotation (Moonlight entry embeds the
       prefix); convert SSH pinhole to suffix match.
 - [ ] Remove `min_log_level = debug` at a quiet moment.

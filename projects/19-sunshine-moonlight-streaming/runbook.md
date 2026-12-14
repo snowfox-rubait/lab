@@ -105,26 +105,40 @@ Facts that shape the procedure:
   phone Tailscale up and `https://100.116.246.13:47990`.
 - `POST https://127.0.0.1:47990/api/pin` from the PC returns **401**
   without web-UI credentials. There is no unauthenticated localhost path.
+- **Exact-one paired-record rule (root cause, found 2026-12-14 ~18:12
+  +06):** this Sunshine build (2026.914.233613, Omarchy) accepts a
+  client certificate only when **exactly one** enabled record in
+  `sunshine_state.json` `root.named_devices` matches it. Duplicate
+  entries holding the same client cert make HTTPS verification fail:
+  log `SSL Verification error :: Client certificate identity is not
+  enabled`, Moonlight shows 401 "Certificate verification failed" and
+  issues a fresh PIN. Every re-pair appends another duplicate of the
+  same cert, so each attempt poisons the next — this, not (only)
+  trust-list reload timing, caused the 2026-12-14 pairing loop. Even
+  split-screen web-UI PIN entry "succeeded" server-side and still
+  401'd while duplicates existed. **Fix that worked:** stop
+  `sunshine.service`, dedupe `named_devices` by cert to exactly 1
+  (backup the state file first; never print cert material), start the
+  service, tap the host — no PIN needed. Owner then paired/streamed
+  successfully ~18:16 +06.
 - **Do not loop stdin-PIN mode (`sunshine -0`) for a new host entry.**
   It worked once on 2026-12-13, but on 2026-12-14 repeated cycles all
-  completed server-side (pairing phases landed, paired-device count grew,
-  duplicate entries with identical certs accumulated) while Moonlight
-  never registered the pairing and kept issuing new PINs. Log evidence:
-  `SSL Verification error :: Client certificate identity is not enabled`
-  right after each pairing — consistent with the `-0` instance only
-  loading its trusted-client list at startup, so it rejects the cert it
-  just paired; Moonlight then marks the host unpaired again. Restoring
-  `sunshine.service` immediately after the phases also did not make
-  Moonlight register it (401 / fresh PIN on next tap), and leaving `-0`
-  serving stalls its HTTP server at the next "Please insert pin:" prompt
-  (listeners up, `serverinfo` empty, backlog grows).
+  completed server-side while Moonlight kept issuing PINs, accumulating
+  the duplicates above. Leaving `-0` serving also stalls its HTTP
+  server at the next "Please insert pin:" prompt (listeners up,
+  `serverinfo` empty, backlog grows), and instance swaps mid-handshake
+  break registration. Server-side phase completion is not pairing.
 - **Restarting Sunshine invalidates the PIN already shown in Moonlight.**
   Any PIN issued before an instance swap is dead; never ask for it again.
-- If duplicate paired entries accumulate, dedupe server-side keeping the
-  original local/Tailscale pairing, with a state-file backup first
-  (done 2026-12-14: 4 -> 1, backup
-  `sunshine_state.json.bak-20261214-dedupe`), and have the user delete
-  only the failed Moonlight host entry, keeping LAN/Tailscale entries.
+- Before any pairing attempt, check the paired-device count: more than
+  one enabled entry for the same client cert guarantees 401 (exact-one
+  rule above). Dedupe first, then pair once.
+- Moonlight entries for LAN/Tailscale/IPv6 merge into one `snowfox`
+  host/pairing state phone-side, so a broken pairing state breaks all
+  paths at once (the Tailscale entry failed as collateral 2026-12-14).
+- Stale pairing session: Moonlight error 409 "A pairing session with
+  this uniqueid already exists" means Sunshine holds an abandoned
+  pairing session in memory. Restart `sunshine.service` to clear it.
 
 Preferred sequence (split-screen web UI, service stays up):
 
@@ -141,15 +155,18 @@ Preferred sequence (split-screen web UI, service stays up):
    `Client certificate identity is not enabled` line. Only then tap
    **Desktop**.
 
-Status: this sequence was proposed 2026-12-14 17:56 +06 after the `-0`
-loop was diagnosed, but the owner abandoned the IPv6 test at ~18:03 +06
-and stuck with Tailscale, so split-screen web-UI pairing remains
-**untested**. It is still the correct future method. Do not record
-pairing as done until Moonlight shows the app list / streams.
+Status: split-screen web-UI entry was attempted 2026-12-14 evening; it
+completed server-side but still 401'd until duplicate paired records
+were deduped to exactly 1 (exact-one rule above), after which the owner
+paired/streamed successfully ~18:16 +06 over Tailscale. The IPv6 A/B
+itself was abandoned ~18:03 +06. Do not record pairing as done until
+Moonlight shows the app list / streams.
 
 ## 6. Streaming
 
 - Moonlight: force H.264. Desktop app entry for the full desktop.
+- Keyboard: **three-finger tap** in Moonlight Android opens the
+  on-screen keyboard.
 - Home: use the LAN entry `192.168.1.197`; pause phone Tailscale or its
   subnet routes, otherwise phone→LAN hairpins via pve (source appears as
   192.168.1.2) and adds latency.
@@ -167,7 +184,8 @@ pairing as done until Moonlight shows the app list / streams.
 |---|---|
 | Moonlight error: failed to connect to `100.116.246.13` from a `10.x` carrier source | That is the **Tailscale entry** and phone Tailscale is offline; traffic bypassed the tunnel. Check `tailscale status` / `tailscale ping 100.109.178.80` from the PC. Not an IPv6 failure. |
 | Add-PC / pairing hangs, listeners up, `serverinfo` empty | A `sunshine -0` instance was left serving and stalled at the PIN prompt. Kill tmux session, start `sunshine.service`. |
-| Moonlight keeps issuing new PINs; server-side pairing completes each time | `-0` trust-list trap: log shows `SSL Verification error :: Client certificate identity is not enabled` after pairing. Stop PIN cycles, restore `sunshine.service`, dedupe paired entries if needed, use split-screen web-UI PIN entry (section 5). |
+| Moonlight keeps issuing new PINs / 401 "Certificate verification failed"; server-side pairing completes each time | Duplicate paired records: log shows `SSL Verification error :: Client certificate identity is not enabled`. This build accepts a cert only when exactly one enabled `named_devices` entry matches it. Stop PIN cycles, dedupe by cert to exactly 1 (backup first), restart service, tap host — no PIN needed (§5). |
+| Moonlight error 409 "A pairing session with this uniqueid already exists" | Stale abandoned pairing session in Sunshine memory. Restart `sunshine.service` to clear it. |
 | Pairing PIN never accepted / phases never arrive | PIN predated a Sunshine restart (invalidated), or Moonlight was backgrounded. Fresh tap for a fresh PIN with the service left running; split-screen keeps Moonlight alive. |
 | Moonlight connects via IPv6 at home and is blocked | mDNS discovery prefers IPv6; ensure `address_family = both` **and** IPv6 ufw rules exist, or use the manual LAN IPv4 entry. |
 | Web UI user creation / PIN POST "internal error" | CSRF: add the exact origin to `csrf_allowed_origins`, restart Sunshine. |

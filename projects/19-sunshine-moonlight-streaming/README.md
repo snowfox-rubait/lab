@@ -9,7 +9,7 @@ preference depending on where the phone is:
 |---|---|---|
 | LAN (home) | `192.168.1.197` | Phone on home Wi-Fi; pause phone Tailscale / subnet routes so traffic does not hairpin via pve |
 | Tailscale (remote) | `100.116.246.13` | Fallback remote path; works anywhere Tailscale is up |
-| Native IPv6 (remote, abandoned test) | `2400:f940:195d:c09b::c77` | A/B test abandoned 2026-12-14 (pairing never registered client-side); network path proven, rules left in place |
+| Native IPv6 (remote, abandoned test) | `2400:f940:195d:c09b::c77` | A/B test abandoned 2026-12-14; network path proven, rules left in place |
 
 > **Status (2026-12-14, experiment closed):** LAN and Tailscale streaming
 > verified working (2026-12-13 night, ~1 h Godot playtest). The IPv6 A/B
@@ -17,15 +17,17 @@ preference depending on where the phone is:
 > remains the remote path.** The IPv6 network path was proven end-to-end
 > (dual-stack Sunshine, ufw rules, router suffix-match pinhole, WAN
 > `serverinfo` HTTP 200, Moonlight reached Sunshine over IPv6), but
-> Moonlight client-side pairing for the manually added IPv6 host never
-> registered despite repeated server-side pairing successes — see the
-> pairing-loop root cause in
+> Moonlight pairing looped for hours despite repeated server-side pairing
+> successes. Final root cause (found ~18:12 +06): this Sunshine build
+> (2026.914.233613) accepts a client certificate only when **exactly one**
+> enabled paired record matches it; duplicate `named_devices` entries
+> with the same cert fail verification (401), and every re-pair appended
+> another duplicate. Deduping to exactly 1 and restarting fixed it —
+> owner paired/streamed successfully ~18:16 +06 over Tailscale. See
 > [experiments/001-ipv6-remote-streaming.md](experiments/001-ipv6-remote-streaming.md).
 > No IPv6 latency/jitter measurement exists; do not claim IPv6 is faster.
 > The IPv6 ufw rules and router pinhole remain in place (not torn down);
-> web UI 47990 was never WAN-open. Final state: paired devices deduped
-> back to the 1 original local/Tailscale pairing, `sunshine.service`
-> restored and verified answering on Tailscale `100.116.246.13:47989`.
+> web UI 47990 was never WAN-open.
 
 ## Architecture
 
@@ -105,8 +107,9 @@ Sunshine service, its host firewall rules, and the pinhole *requirement*
 
 ## Open items
 
-- [ ] If IPv6 is ever retried: pair via split-screen web-UI PIN entry
-      against the running service (runbook §5) — never `sunshine -0`
+- [ ] If IPv6 is ever retried: first confirm exactly one enabled paired
+      record per client cert (runbook §5), pair via split-screen web-UI
+      PIN entry against the running service — never `sunshine -0`
       instance swaps — then record the A/B verdict.
 - [ ] If IPv6 is kept: DDNS/AAAA updating for prefix rotation, since the
       address saved in Moonlight embeds the current prefix. (The router
