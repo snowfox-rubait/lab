@@ -105,6 +105,16 @@ Sunshine service, its host firewall rules, and the pinhole *requirement*
 - No PINs, passwords, tokens, or certificate material in this repo.
   Sunshine credentials/state live only in `~/.config/sunshine/` on the PC.
 
+## Client input/display limits (official Moonlight Android)
+
+- Keyboard: **repeated three-finger tapping** opens the on-screen
+  keyboard; a single three-finger tap does not trigger it on the
+  owner's realme P1 5G (owner-confirmed 2026-12-14 22:35 +06).
+- No pinch zoom/pan (iOS-only). For small Godot UI text, stream at
+  720p instead of zooming. The Artemis fork advertises pan/zoom and
+  easy soft-keyboard switching but is untested here; as a separate
+  client it needs its own exactly-one paired record (runbook §5/§6).
+
 ## Open items
 
 - [ ] If IPv6 is ever retried: first confirm exactly one enabled paired

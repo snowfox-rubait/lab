@@ -145,8 +145,17 @@ replacement.
     re-pair appended another duplicate, poisoning the next attempt.
 15. **Fix and success:** stop service, dedupe `named_devices` by cert
     to exactly 1, start service, tap host — no PIN needed. Owner
-    paired/streamed successfully ~18:16 +06 over Tailscale. Moonlight
-    Android keyboard: three-finger tap.
+    paired/streamed successfully ~18:16 +06 over Tailscale.
+16. **Client input/display limits, corrected 22:35 +06:** the
+    three-finger-tap keyboard DOES work on the owner's realme P1 5G,
+    but a single tap doesn't trigger it — repeated three-finger
+    tapping is required until the keyboard opens. This supersedes the
+    interim "gesture does not work / suspected Realme three-finger
+    screenshot conflict" note from earlier that evening. Official
+    Moonlight Android has no pinch zoom/pan (iOS-only); workaround
+    for small Godot UI text is a 720p stream. Artemis fork advertises
+    pan/zoom + easy soft-keyboard switching; untested, and as a
+    separate client it would need its own exactly-one paired record.
 
 ## Results so far
 

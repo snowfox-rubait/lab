@@ -165,8 +165,20 @@ Moonlight shows the app list / streams.
 ## 6. Streaming
 
 - Moonlight: force H.264. Desktop app entry for the full desktop.
-- Keyboard: **three-finger tap** in Moonlight Android opens the
-  on-screen keyboard.
+- Keyboard: **repeated three-finger tapping** in Moonlight Android
+  opens the on-screen keyboard. A single three-finger tap does not
+  trigger it on the owner's realme P1 5G — keep tapping with three
+  fingers until it opens (owner-confirmed 2026-12-14 22:35 +06;
+  supersedes the earlier "gesture does not work" note). Same gesture
+  hides it. Hacker's Keyboard as default IME gives Esc/F-keys/arrows.
+- Zoom: official Moonlight Android has **no pinch zoom/pan**
+  (iOS-only); pinch drags/scrolls on the PC. For small Godot UI text,
+  lower the stream resolution (e.g. 720p) instead of zooming. The
+  Artemis fork (ClassicOldSong/moonlight-android) advertises view
+  pan/zoom and easy soft-keyboard switching, but is untested here and
+  pairs as a separate client with its own certificate — it needs its
+  own exactly-one paired record (§5) and can coexist with official
+  Moonlight only if each cert has exactly one record.
 - Home: use the LAN entry `192.168.1.197`; pause phone Tailscale or its
   subnet routes, otherwise phone→LAN hairpins via pve (source appears as
   192.168.1.2) and adds latency.
@@ -189,6 +201,8 @@ Moonlight shows the app list / streams.
 | Pairing PIN never accepted / phases never arrive | PIN predated a Sunshine restart (invalidated), or Moonlight was backgrounded. Fresh tap for a fresh PIN with the service left running; split-screen keeps Moonlight alive. |
 | Moonlight connects via IPv6 at home and is blocked | mDNS discovery prefers IPv6; ensure `address_family = both` **and** IPv6 ufw rules exist, or use the manual LAN IPv4 entry. |
 | Web UI user creation / PIN POST "internal error" | CSRF: add the exact origin to `csrf_allowed_origins`, restart Sunshine. |
+| Three-finger tap doesn't open the keyboard | Single tap doesn't trigger it on this phone. Keep three-finger tapping repeatedly until the keyboard opens (verified 2026-12-14). |
+| Pinch doesn't zoom the stream | Official Moonlight Android has no pinch zoom/pan (iOS-only). Drop stream resolution to 720p for UI text, or evaluate the Artemis fork (untested; own exactly-one paired record). |
 | Stream dies seconds in, encoder error in log | HEVC negotiated. Set `hevc_mode = 1`, `av1_mode = 1`, force H.264 in Moonlight. |
 | LAN web UI / stream unreachable from phone at home, SYN-RECV | Tailscale subnet-route asymmetry; check policy rule 5200 (`ip route get 192.168.1.179` should go via Wi-Fi), pause phone Tailscale. |
 | External `serverinfo` times out, SSH control probe works | Router pinhole missing/not matching: check UCI sections, zones, family, suffix, ports; check nft counters. |
