@@ -13,6 +13,7 @@ Homelab services (Proxmox, OpenWrt, Vaultwarden, n8n, the Telegram bots, Kiwix, 
 | [Cookie Master Bot](cookie-master-bot.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/cookie-master-bot) |
 | [yt-dlp-cookie-master](yt-dlp-cookie-master.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/yt-dlp-cookie-master) |
 | [task-idea](task-idea.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/task-idea) |
+| [browser-ricing](browser-ricing.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/browser-ricing) |
 | [Portfolio (rubait.me)](portfolio.md) | Live | https://rubait.me | [GitHub](https://github.com/snowfox-rubait/portfolio) |
 | [pose-dummy](pose-dummy.md) | Live demo | https://pose-dummy.snowfox.live | [GitHub](https://github.com/snowfox-rubait/pose-dummy) |
 | [gameOfLife](gameoflife.md) | Live demo | https://gameoflife.snowfox.live | [GitHub](https://github.com/snowfox-rubait/gameOfLife) |
@@ -26,4 +27,4 @@ Homelab services (Proxmox, OpenWrt, Vaultwarden, n8n, the Telegram bots, Kiwix, 
 | [DeskGo (OpenPort)](deskgo.md) | Concept, halted at Phase 1 | — | [GitHub](https://github.com/snowfox-rubait/deskgo) |
 | [DNPFS](dnpfs.md) | Archived | — | [GitHub](https://github.com/snowfox-rubait/dnpfs) |
 
-Flagships (the four worth people's attention): SimpleArch, JADMan, Cookie Master, task-idea.
+Flagships (worth people's attention): SimpleArch, JADMan, Cookie Master, task-idea, browser-ricing.
