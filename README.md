@@ -349,3 +349,10 @@ flowchart TD
 
 
 
+### 19. Sunshine / Moonlight Streaming (`sunshine-moonlight-streaming`)
+- **Directory:** `projects/19-sunshine-moonlight-streaming/`
+- **Documentation:** [Sunshine / Moonlight Streaming Architecture](projects/19-sunshine-moonlight-streaming/README.md)
+- **Runbook:** [Sunshine / Moonlight Operations Runbook](projects/19-sunshine-moonlight-streaming/runbook.md)
+- **Experiments:** [EXP-001: IPv6 remote streaming alongside Tailscale](projects/19-sunshine-moonlight-streaming/experiments/001-ipv6-remote-streaming.md) *(ABANDONED 2026-12-14 — IPv6 network path proven, Moonlight pairing never registered client-side, Tailscale kept)*
+- **Current Live Status:** 🟢 Live on the workstation PC (`snowfox`, not a Snowfox LXC service) — LAN + Tailscale streaming verified 2026-12-13; native-IPv6 test abandoned 2026-12-14 with ufw rules and router suffix-match pinhole left in place, web UI 47990 never WAN-open.
+- **Covers:** Sunshine host (H.264-only on HD 530) to Moonlight on the phone over LAN `192.168.1.197` / Tailscale `100.116.246.13` / native IPv6 `2400:f940:195d:c09b::c77`; PC ufw rule sets, OpenWrt IPv6 pinhole requirement (rules owned by [01-dual-openwrt-routing](projects/01-dual-openwrt-routing/)), pairing protocol (split-screen web-UI PIN entry; `sunshine -0` stdin-PIN loops and must not be repeated), diagnostics and rollback.

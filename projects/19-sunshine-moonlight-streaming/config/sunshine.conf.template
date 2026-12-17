@@ -1,0 +1,27 @@
+# Sunshine configuration — relevant keys only (template, no secrets).
+# Live file: ~/.config/sunshine/sunshine.conf on the PC.
+# Credentials and paired-client state live in sunshine_state.json beside it
+# and must never be committed.
+
+# Capture/encode: without these, first start hangs in capture probing.
+capture = wlr
+encoder = vaapi
+upnp = disabled
+
+# HD 530 cannot HEVC-encode (fails mid-encode, Sunshine aborts).
+# 1 = do NOT advertise; 0 = advertise by capability (does NOT disable).
+# H.264 VAAPI is the only working path; force H.264 in Moonlight too.
+hevc_mode = 1
+av1_mode = 1
+
+# Web UI CSRF: exact origins actually used, or user creation / PIN POSTs
+# fail with "internal error". Web UI (47990) is LAN/Tailscale only.
+csrf_allowed_origins = https://192.168.1.197:47990,https://100.116.246.13:47990
+
+# Dual-stack for the IPv6 test. Was "ipv4" after the 2026-12-13 mDNS/IPv6
+# ufw-block incident; "both" is correct only while the IPv6 ufw rules and
+# router pinhole exist. Revert to ipv4 if the IPv6 test is torn down.
+address_family = both
+
+# TODO: remove at a quiet moment (needs Sunshine restart; never mid-stream).
+min_log_level = debug
