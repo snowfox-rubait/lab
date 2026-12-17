@@ -23,6 +23,7 @@ Homelab services (Proxmox, OpenWrt, Vaultwarden, n8n, the Telegram bots, Kiwix, 
 | [git-github-trainer](git-github-trainer.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/git-github-trainer) |
 | [git-bootstrap](git-bootstrap.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/git-bootstrap) |
 | [esp32_projects](esp32-projects.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/esp32_projects) |
+| [DeskGo (OpenPort)](deskgo.md) | Concept, halted at Phase 1 | — | [GitHub](https://github.com/snowfox-rubait/deskgo) |
 | [DNPFS](dnpfs.md) | Archived | — | [GitHub](https://github.com/snowfox-rubait/dnpfs) |
 
 Flagships (the four worth people's attention): SimpleArch, JADMan, Cookie Master, task-idea.
