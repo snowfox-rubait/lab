@@ -15,6 +15,7 @@ Welcome to the lab repository. This vault tracks all architecture experiments, f
 - 🔧 **Troubleshooting Playbook:** [troubleshooting-playbook](knowledge/troubleshooting-playbook.md)
 - 🤖 **Infrastructure-as-Code (IaC) Framework:** [iac-framework](iac/README.md) (Agentless pyinfra & POSIX playbooks for Proxmox hardening, WAN controller, OpenWrt, and Pi-hole)
 - 📝 **New Experiment Template:** [experiment-template](templates/experiment-template.md)
+- 🌐 **External Projects:** [external-projects](external-projects/README.md) (Projects hosted on GitHub / Cloudflare / GitHub Pages / workstation, outside the Proxmox homelab — one index-card file per project)
 
 > [!IMPORTANT]
 > **Universal Service Granularity Standard:**  
@@ -356,3 +357,11 @@ flowchart TD
 - **Experiments:** [EXP-001: IPv6 remote streaming alongside Tailscale](projects/19-sunshine-moonlight-streaming/experiments/001-ipv6-remote-streaming.md) *(ABANDONED 2026-12-14 — IPv6 network path proven, Moonlight pairing never registered client-side, Tailscale kept)*
 - **Current Live Status:** 🟢 Live on the workstation PC (`snowfox`, not a Snowfox LXC service) — LAN + Tailscale streaming verified 2026-12-13; native-IPv6 test abandoned 2026-12-14 with ufw rules and router suffix-match pinhole left in place, web UI 47990 never WAN-open.
 - **Covers:** Sunshine host (H.264-only on HD 530) to Moonlight on the phone over LAN `192.168.1.197` / Tailscale `100.116.246.13` / native IPv6 `2400:f940:195d:c09b::c77`; PC ufw rule sets, OpenWrt IPv6 pinhole requirement (rules owned by [01-dual-openwrt-routing](projects/01-dual-openwrt-routing/)), pairing protocol (split-screen web-UI PIN entry; `sunshine -0` stdin-PIN loops and must not be repeated), diagnostics and rollback.
+
+---
+
+## 🌐 External Projects (outside the homelab)
+
+Projects hosted on GitHub, Cloudflare, GitHub Pages, or the workstation — not Proxmox services, so they do not get a `projects/XX-` directory. One index-card file per project in [`external-projects/`](external-projects/README.md): what it is, where it runs, and a pointer to the source repo, which stays the documentation of record.
+
+Flagships: [SimpleArch](external-projects/simplearch.md) · [JADMan](external-projects/jadman.md) · [Cookie Master](external-projects/cookie-master.md) · [task-idea](external-projects/task-idea.md) · [Portfolio](external-projects/portfolio.md)
