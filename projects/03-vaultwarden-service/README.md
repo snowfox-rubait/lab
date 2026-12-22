@@ -16,6 +16,29 @@ Vaultwarden is our self-hosted, Bitwarden-compatible password manager. Because i
 
 ---
 
+## ✅ Live State After 2026-12-22 Security Hardening
+
+Audit found public registration open (`SIGNUPS_ALLOWED=true` live, contrary
+to the policy below) and fixed it the same day. Current live state:
+
+- `SIGNUPS_ALLOWED=false`, `INVITATIONS_ALLOWED=false`, `SENDS_ALLOWED=false`,
+  `SHOW_PASSWORD_HINT=false`. Registration is blocked at the app, at nginx
+  (`403` on `/api/accounts/register`), and by a Cloudflare WAF block rule.
+  The web vault still renders a "Create account" link; it cannot register.
+- Image upgraded 1.37.4 → 1.38.0 and **pinned by digest**; container runs
+  cap-drop ALL, no-new-privileges, read-only rootfs. Full rebuild recipe:
+  [container-spec.md](container-spec.md).
+- Port 3012 no longer published (WebSockets ride the main HTTPS port);
+  8443 bound to `10.20.20.11` + localhost only, with a DOCKER-USER source
+  restriction to nginx-public (see `services/vaultwarden-firewall.*`).
+- nginx login rate limit: `limit_req` 5/min burst 10 on
+  `/identity/connect/token` per real visitor IP. Cloudflare's free plan
+  allows one rate-limit rule total (owned by SimpleArch), so this lives in
+  nginx. Live nginx config is tracked in
+  `projects/02-per-zone-nginx-proxies/nginx-public.conf`.
+- Postgres `vaultwarden_user` restricted to `10.20.20.11/32` over SSL.
+- Still open: TOTP 2FA is not enabled on any of the 7 accounts yet.
+
 ## 🏗️ Ingress & Security Topology
 
 ```
@@ -129,12 +152,12 @@ add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-
 ```env
 # Registration & Invitation Policy
 SIGNUPS_ALLOWED=false
-INVITATIONS_ALLOWED=true
+INVITATIONS_ALLOWED=false  # live; re-enable only for the monetized onboarding flow below
 
 # Storage Quotas & Upload Constraints (Protects Proxmox ZFS & SSD from abuse)
 ATTACHMENT_SIZE_LIMIT=10240      # 10 MB maximum per individual attachment file
 USER_ATTACHMENT_LIMIT=102400     # 100 MB cumulative attachment storage quota per user
-SENDS_ALLOWED=true               # Allow ephemeral zero-knowledge Bitwarden Send
+SENDS_ALLOWED=false              # live; Bitwarden Send disabled until onboarding launches
 USER_SEND_LIMIT=51200            # 50 MB cumulative send transfer limit per user
 
 # Enforce secure authentication & WebSocket
@@ -148,7 +171,7 @@ PASSWORD_ITERATIONS=600000
 Because URL fragments (like `#/register`) are evaluated entirely on the client side and never sent in HTTP request lines to Nginx, public signup interception cannot be handled via an Nginx HTTP 302 redirect.
 
 Instead, registration gating is handled via:
-1. **Disabling Open Signups:** Setting `SIGNUPS_ALLOWED=false` and `INVITATIONS_ALLOWED=true` in Vaultwarden environment variables.
+1. **Disabling Open Signups:** Setting `SIGNUPS_ALLOWED=false` and `INVITATIONS_ALLOWED=false  # live; re-enable only for the monetized onboarding flow below` in Vaultwarden environment variables.
 2. **Web Vault Customization:** Injected JavaScript or custom static template modifying the web vault login interface:
    - Replaces the standard **"Create Account"** button with **"Get an Account (bKash / Nagad)"**.
    - Links directly to `https://t.me/SnowfoxVaultBot?start=signup` (or dedicated onboarding portal).

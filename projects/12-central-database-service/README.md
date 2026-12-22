@@ -48,12 +48,19 @@ Each connecting application is provisioned with an isolated role and database un
 
 | Application | Target Database | Dedicated Role | Allowed Source IP | Allowed Ports |
 | :--- | :--- | :--- | :--- | :--- |
-| **Vaultwarden** | `vaultwarden_db` | `vaultwarden_user` | `10.70.70.0/24` (masqueraded from `10.20.20.11` via OpenWrt VM) | `TCP: 5432` |
+| **Vaultwarden** | `vaultwarden_db` | `vaultwarden_user` | `10.20.20.11/32` (LXC 220 direct, SSL only) | `TCP: 5432` |
 | **Gitea** | `gitea_db` | `gitea_user` | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432` |
 | **n8n Automation** | `n8n_db` | `n8n_user` | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432`, `TCP: 6379` |
 | **Immich (held)** | `immich_db` (not provisioned) | `immich_user` (not provisioned) | `10.10.10.0/24` (`vmbr1`) | `TCP: 5432`, `TCP: 6379` |
 | **Neon Backup Sync**| `neon_backup_sync` | `backup_sync_bot` | `10.70.70.11/32` (`vmbr7`) | `TCP: 5432` |
 | **Supabase Backup** | `supabase_backup` | `backup_sync_bot` | `10.70.70.11/32` (`vmbr7`) | `TCP: 5432` |
+
+
+> **pg_hba live state (2026-12-22):** all remote rules are `hostssl` +
+> `scram-sha-256`. The former non-SSL `host n8n_db` rule was removed (n8n
+> already connected over SSL), and `vaultwarden_user` was tightened from
+> `10.20.20.0/24` + `10.70.70.0/24` to `10.20.20.11/32`. Backup of the old
+> file: `pg_hba.conf.bak-20261222` beside the original.
 
 > **Immich hold note (2026-12-06):** The Immich row records the former tenant plan only. Immich is held because Snowfox's current hardware cannot provide its full machine-learning benefit; do not provision `immich_db`/`immich_user` or open Immich pinholes until Immich is explicitly resumed with a validated database/storage design.
 

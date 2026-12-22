@@ -1,0 +1,9 @@
+[OPTIONS]
+enable: 1
+policy_in: DROP
+policy_out: ACCEPT
+policy_forward: ACCEPT
+
+[IPSET management]
+192.168.1.197
+100.64.0.0/10

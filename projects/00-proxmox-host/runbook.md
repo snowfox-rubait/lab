@@ -295,3 +295,41 @@ ssh proxmox "tailscale debug prefs | grep -A 5 -i 'AdvertiseRoutes'"
 ssh proxmox "systemctl status tailscale-proxy-forward.service"
 ```
 
+---
+
+## 🔒 Host Security Hardening (2026-12-22)
+
+Applied after a full audit; verified after a host reboot (PVE 9.3.1,
+kernel 7.0.14-36, ~2 min downtime, all guests back, 0 failed units).
+
+### Key-only SSH (host + every LXC)
+Drop-in `/etc/ssh/sshd_config.d/99-hardening.conf` everywhere
+(tracked in [services/sshd-99-hardening.conf](services/sshd-99-hardening.conf)):
+password and keyboard-interactive auth off, root key-only, `MaxAuthTries 3`,
+X11 forwarding off. Note: guest `sshd -t` needs `/run/sshd` to exist first
+(socket-activated sshd does not create it until start).
+
+### Proxmox firewall (enabled)
+- `/etc/pve/firewall/cluster.fw`: INPUT DROP, OUTPUT/FORWARD ACCEPT,
+  management ipset = workstation + Tailscale range.
+- `/etc/pve/nodes/snowfox/host.fw`: SSH (22) and Proxmox UI (8006) only from
+  Tailscale `100.64.0.0/10` and workstation `192.168.1.197`; UDP 41641 open
+  for Tailscale direct connections; ICMP from LAN/Tailscale.
+- **Gotcha:** Proxmox auto-adds the local network to the management ipset,
+  which would allow the whole LAN to 22/8006/3128/5900-5999/60000-60050.
+  Explicit `IN DROP -source 192.168.1.0/24` rules after the allows override
+  it. Tracked copies in [firewall/](firewall/).
+- Guest NICs have no `firewall=1` flag, so guest traffic is unaffected.
+
+### Disabled services
+- `rpcbind` disabled (was listening on all interfaces).
+- `spiceproxy` **masked**: disabling is not enough, `pve-guests.service`
+  revives it at boot. SPICE consoles are unavailable until
+  `systemctl unmask spiceproxy`.
+
+### Patching
+- All 11 LXCs upgraded and `unattended-upgrades` enabled (security updates;
+  LXC 200/205 are Debian 12, the rest Debian 13). Host stays manual:
+  `apt dist-upgrade` + reboot, per Proxmox guidance.
+- Guest "0 upgradable" readings are meaningless if apt lists are stale;
+  always `apt update` first.
