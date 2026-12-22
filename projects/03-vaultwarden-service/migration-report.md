@@ -128,7 +128,7 @@
 
 1. **Active Multi-User Production Base:**
    - **Active Users (3):** The instance currently hosts 3 active accounts in production (`Snowfox` [Owner] plus 2 verified onboarded users).
-   - **Legacy Stub Purged:** Purged stale uninitialized database record (`mijanur200700@gmail.com`) from PostgreSQL to maintain strict account hygiene.
+   - **Legacy Stub Purged:** Purged stale uninitialized database record (`a legacy account`) from PostgreSQL to maintain strict account hygiene.
 2. **Public Signup Lockdown:**
    - **Policy:** `SIGNUPS_ALLOWED=true` with `INVITATIONS_ALLOWED=true` — open signups intentionally enabled in production (decision confirmed 2026-11-29).
    - **Verification:** Live public registration requests return `400 Bad Request` ("Registration not allowed"). Account creation requires direct administrator intervention or tokenized invitation.
