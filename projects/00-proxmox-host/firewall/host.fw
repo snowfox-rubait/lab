@@ -1,0 +1,13 @@
+[RULES]
+IN ACCEPT -source 100.64.0.0/10 -p tcp -dport 22 # SSH from Tailscale
+IN ACCEPT -source 192.168.1.197 -p tcp -dport 22 # SSH from workstation PC (LAN fallback)
+IN ACCEPT -source 100.64.0.0/10 -p tcp -dport 8006 # Proxmox UI from Tailscale
+IN ACCEPT -source 192.168.1.197 -p tcp -dport 8006 # Proxmox UI from workstation PC
+IN ACCEPT -p udp -dport 41641 # Tailscale direct connections
+IN ACCEPT -source 100.64.0.0/10 -p icmp
+IN ACCEPT -source 192.168.1.0/24 -p icmp
+IN DROP -source 192.168.1.0/24 -p tcp -dport 22 # LAN except workstation (allowed above)
+IN DROP -source 192.168.1.0/24 -p tcp -dport 8006
+IN DROP -source 192.168.1.0/24 -p tcp -dport 3128
+IN DROP -source 192.168.1.0/24 -p tcp -dport 5900:5999
+IN DROP -source 192.168.1.0/24 -p tcp -dport 60000:60050
