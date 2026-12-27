@@ -13,4 +13,4 @@ Arch Linux onboarding platform: a visual archinstall guide plus a post-install w
 
 ## Notes
 
-Canonical domain simplearch.live (2026-12-17); simplearch.snowfox.live 301-redirects there. One of the four flagship projects.
+Canonical domain simplearch.live (2026-12-17); simplearch.snowfox.live 301-redirects there. One of the four flagship projects. Package catalog, guide and contributor template live in [simplearch-content](simplearch-content.md) since the 2026-12-22 content split; this repo is the app (UI, script generation, deploy).
