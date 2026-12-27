@@ -8,6 +8,7 @@ Homelab services (Proxmox, OpenWrt, Vaultwarden, n8n, the Telegram bots, Kiwix, 
 | Project | Status | Live | Source |
 | --- | --- | --- | --- |
 | [SimpleArch](simplearch.md) | Live | https://simplearch.live | [GitHub](https://github.com/snowfox-rubait/simplearch) |
+| [simplearch-content](simplearch-content.md) | Live | https://simplearch.live | [GitHub](https://github.com/snowfox-rubait/simplearch-content) |
 | [JADMan](jadman.md) | In development | — | [GitHub](https://github.com/snowfox-rubait/jadman) |
 | [Cookie Master](cookie-master.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/cookie-master) |
 | [Cookie Master Bot](cookie-master-bot.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/cookie-master-bot) |
@@ -18,6 +19,9 @@ Homelab services (Proxmox, OpenWrt, Vaultwarden, n8n, the Telegram bots, Kiwix, 
 | [pose-dummy](pose-dummy.md) | Live demo | https://pose-dummy.snowfox.live | [GitHub](https://github.com/snowfox-rubait/pose-dummy) |
 | [gameOfLife](gameoflife.md) | Live demo | https://gameoflife.snowfox.live | [GitHub](https://github.com/snowfox-rubait/gameOfLife) |
 | [keyboardDesign](keyboard-design.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/keyboardDesign) |
+| [dotfiles](dotfiles.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/dotfiles) |
+| [omarchy-kanata-layer-indicator](omarchy-kanata-layer-indicator.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/omarchy-kanata-layer-indicator) |
+| [omarchy-kanata-restart](omarchy-kanata-restart.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/omarchy-kanata-restart) |
 | [fcitx5-quickshell-bar-widget](fcitx5-quickshell-bar-widget.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/fcitx5-quickshell-bar-widget) |
 | [webapp-profile](webapp-profile.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/webapp-profile) |
 | [LiveWire](live-wireframe.md) | Live | — | [GitHub](https://github.com/snowfox-rubait/live-wireframe) |
