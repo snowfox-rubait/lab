@@ -108,6 +108,14 @@ Back up the small, non-replaceable state first:
 
 ZIM files are large and usually re-downloadable, but user-supplied ZIMs should be copied to durable storage before treating them as replaceable. Restore order: recreate LXC 270 from Terraform/IaC, run `deploy/install.sh`, restore `library.xml`, restore/copy ZIM files into `/srv/kiwix/zim`, restart `kiwix.service`, then verify DNS/proxy checks above.
 
+Weekly `vzdump` excludes the ZIM library so each generation does not carry ~11G of static content (verified 2027-01-01):
+
+```bash
+vzdump 270 --mode snapshot --compress zstd --exclude-path /srv/kiwix/zim
+```
+
+**No trailing slash.** `--exclude-path /srv/kiwix/zim/` does not match: tar warns `tar does not match exclusion with a trailing slash '/srv/kiwix/zim/'` and the ZIMs are included anyway (the first 2027-01-01 attempt grew toward the full ~11G archive before it was stopped). The corrected form above produced a ~286MiB archive with zero `.zim` entries and `/srv/kiwix/library.xml` included. Save a ZIM SHA-256 manifest beside each backup set (e.g. `kiwix-zim-SHA256SUMS.txt` in the 2027-01-01 set), and take a full (no-exclusion) 270 backup quarterly or whenever the library changes; the 2026-12-20 set (11G) is the current full baseline. Restoring 270 from an excluded set requires re-supplying the ZIMs to `/srv/kiwix/zim` afterwards.
+
 ---
 
 ## 7. Troubleshooting
