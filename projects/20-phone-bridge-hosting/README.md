@@ -74,3 +74,8 @@ needs a deliberate test.
 - Unlock still fails on ColorOS bouncer IDs
   (`UNLOCK_UI_UNAVAILABLE`); lock and Shizuku clipboard read verified
   2027-01-01 night.
+
+Locked-screen test 2027-01-01 23:22 +06: Muse Say fired while locked
+woke the screen, dialog showed on lock screen, voice loud, vibration
+worked but weaker than expected. Silent mode suppresses voice/vibrate.
+Do not use voice attention in sleep hours — it will wake others.
