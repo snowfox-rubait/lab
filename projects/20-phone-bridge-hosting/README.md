@@ -79,3 +79,26 @@ Locked-screen test 2027-01-01 23:22 +06: Muse Say fired while locked
 woke the screen, dialog showed on lock screen, voice loud, vibration
 worked but weaker than expected. Silent mode suppresses voice/vibrate.
 Do not use voice attention in sleep hours — it will wake others.
+
+## Deployment (2027-01-02)
+
+Migrated to Proxmox as its own service, per the universal service
+granularity standard. This project directory is the service's home.
+
+| Item | Value |
+|---|---|
+| LXC | 275 `phone-bridge`, Debian 13, unprivileged, nesting=1 |
+| Resources | 1 core, 512 MB RAM, 512 MB swap, 4 GB rootfs (local-lvm) |
+| LAN | `10.10.10.30/24` on `vmbr1` (Safe Internal), gw `10.10.10.1` |
+| Tailscale | Own node `phone-bridge`, `100.97.182.12`, TUN passthrough (`--dev0 /dev/net/tun`) |
+| Service | Node 22, upstream `hsd221/android-phone-bridge` built at `/opt/android-phone-bridge`, systemd `phone-bridge.service`, config/state in `/var/lib/phone-bridge` (config 0600) |
+| Public URL | `http://100.97.182.12:8787` (tailnet only) |
+| Auth | `trustTailnet` exact-peer allowlist: phone `100.109.178.80`, Muse sandbox `100.120.92.89`; `/admin/*` token-only |
+| Health | `GET /health` verified `{"ok":true,"protocol":1,"version":"0.4.2-pre.2"}` |
+
+Phone app pairs directly to the Proxmox URL; the Termux-hosted server
+is legacy fallback only. Termux home backup before the planned
+F-Droid reinstall: phone storage `Muse/backup-2027-01-02/`
+(3.1 GB tarball, SHA256 recorded, package lists included).
+
+See [runbook.md](runbook.md) for operations.
